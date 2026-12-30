@@ -1,12 +1,14 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { autoCompleteArticleSeo } from '../../../lib/auto-seo';
 import { estimateReadTime, plainTextToSections } from '../../../lib/article-format';
 import { verifyCsrf } from '../../../lib/auth';
-import { queryAll, queryOne, slugifyText, type CategoryRow } from '../../../lib/db';
+import { getSettings, queryAll, queryOne, slugifyText, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
+const settings = await getSettings();
 const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 let vals = { title: '', excerpt: '', body: '', alt: '', seo_title: '', seo_description: '', category_id: '' };
@@ -46,6 +48,14 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Isi artikel tidak boleh kosong.';
     } else {
       // Security invariant: contributor articles are ALWAYS forced to 'draft' and owned by member.id
+      const auto = autoCompleteArticleSeo({
+        title: vals.title,
+        excerpt: vals.excerpt,
+        alt: vals.alt,
+        seoTitle: vals.seo_title,
+        seoDescription: vals.seo_description,
+        settings,
+      });
       const created = await queryOne<{ id: number }>(
         `INSERT INTO articles (
           slug, title, excerpt, category_id, image, alt, read_time, sections_json,
@@ -53,16 +63,16 @@ if (Astro.request.method === 'POST') {
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'draft',$11,'',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
         RETURNING id`,
         [
-          slug,
+          slug.slice(0, 80),
           vals.title,
-          vals.excerpt,
+          auto.excerpt,
           categoryId,
           imageUrl,
-          vals.alt || vals.title,
+          auto.alt,
           estimateReadTime(vals.body),
           JSON.stringify(sections),
-          vals.seo_title,
-          vals.seo_description,
+          auto.seoTitle,
+          auto.seoDescription,
           member.id,
         ],
       );

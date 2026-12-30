@@ -28,6 +28,28 @@ if (Astro.request.method === 'POST') {
       flashType = 'err';
       flashMsg = 'Item tidak valid.';
     }
+  } else if (action === 'auto_queue_articles') {
+    const stepDays = Math.max(1, Math.min(7, Number.parseInt(String(fd.get('step_days') || '1'), 10) || 1));
+    const unscheduled = await queryAll<{ id: number }>(
+      "SELECT id FROM articles WHERE status = 'draft' AND (publish_at IS NULL OR publish_at = '') ORDER BY id ASC",
+    );
+    if (unscheduled.length === 0) {
+      flashType = 'err';
+      flashMsg = 'Tidak ada artikel draft yang belum terjadwal.';
+    } else {
+      const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      const startYmd = nowWib.toISOString().slice(0, 10);
+      const startBase = new Date(`${startYmd}T09:00:00+07:00`).getTime();
+      const firstDayOffset = startBase <= Date.now() ? 1 : 0;
+      for (let i = 0; i < unscheduled.length; i++) {
+        const targetIso = new Date(startBase + (firstDayOffset + i * stepDays) * 24 * 60 * 60 * 1000).toISOString();
+        await execute(
+          "UPDATE articles SET publish_at = $1, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE id = $2",
+          [targetIso, unscheduled[i].id],
+        );
+      }
+      flashMsg = `${unscheduled.length} artikel draft dijadwalkan otomatis (setiap ${stepDays} hari pukul 09:00 WIB).`;
+    }
   } else if (action === 'clear') {
     const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
     const id = Number.parseInt(String(fd.get('id') || ''), 10);
@@ -70,8 +92,22 @@ const queue = [
   {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
 
   <div class="alert alert-warn">
-    Semua jadwal menggunakan zona waktu <strong>WIB (Asia/Jakarta)</strong>. Sistem otomatis memeriksa & menerbitkan item yang sudah jatuh tempo setiap menit saat website diakses, atau klik tombol <strong>Jalankan Scheduler Sekarang</strong>.
+    Zona waktu <strong>WIB (Asia/Jakarta)</strong>. Vercel Cron otomatis berjalan <strong>setiap hari pukul 09:00 WIB</strong> (<code>/api/cron/publish</code>) untuk menerbitkan draft jatuh tempo — dan di halaman ini kamu bisa jadwalkan semua draft artikel anak magang secara berurutan (anti-doorway, tanpa auto-generate massal).
   </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Jadwalkan Otomatis Semua Draft Artikel</h2></div>
+    <form method="post" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="auto_queue_articles" />
+      <select class="select" name="step_days" style="max-width:320px;">
+        <option value="1">1 artikel setiap hari (09:00 WIB)</option>
+        <option value="2">1 artikel setiap 2 hari (09:00 WIB)</option>
+        <option value="3">1 artikel setiap 3 hari (09:00 WIB)</option>
+      </select>
+      <button class="btn btn-primary" type="submit">Jadwalkan Semua Draft Otomatis</button>
+    </form>
+  </section>
 
   <div class="two-col-admin">
     <section class="panel">

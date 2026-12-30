@@ -1,13 +1,15 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
-import { execute, getProductTags, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow, type ProductRow } from '../../../lib/db';
+import { execute, getProductTags, getSettings, parseJsonArray, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow, type FaqItem, type ProductRow, type SpecItem } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
 
 const member = Astro.locals.memberUser!;
+const settings = await getSettings();
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Pengajuan disimpan (status draft menunggu review admin).' : '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -54,12 +56,29 @@ if (Astro.request.method === 'POST') {
 
   if (flashType !== 'err' && title.length >= 3) {
     // Member edits reset status to 'draft' so admin re-approves changes before going live
+    const auto = autoCompleteProductSeo({
+      title,
+      location,
+      unit,
+      minOrder: existing.min_order,
+      availability: existing.availability,
+      summary,
+      bodyIntro,
+      alt: existing.alt,
+      seoTitle: existing.seo_title,
+      seoDescription: existing.seo_description,
+      specs: parseJsonArray<SpecItem>(existing.specs_json),
+      checklist: parseJsonArray<string>(existing.checklist_json),
+      faq: parseJsonArray<FaqItem>(existing.faq_json),
+      settings,
+    });
     await execute(
       `UPDATE products SET
         title = $1, category_id = $2, location = $3, region_key = $4, unit = $5,
         price_mode = $6, price_amount = $7, image = $8, alt = $9, summary = $10, body_intro = $11,
+        specs_json = $12, checklist_json = $13, faq_json = $14, seo_title = $15, seo_description = $16,
         status = 'draft', updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
-       WHERE id = $12 AND owner_id = $13`,
+       WHERE id = $17 AND owner_id = $18`,
       [
         title,
         categoryId,
@@ -69,9 +88,14 @@ if (Astro.request.method === 'POST') {
         priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
         priceAmount,
         imageUrl,
-        title,
-        summary,
-        bodyIntro,
+        auto.alt,
+        auto.summary,
+        auto.bodyIntro,
+        JSON.stringify(auto.specs),
+        JSON.stringify(auto.checklist),
+        JSON.stringify(auto.faq),
+        auto.seoTitle,
+        auto.seoDescription,
         id,
         member.id,
       ],

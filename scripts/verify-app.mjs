@@ -320,16 +320,25 @@ assert.ok(mCsrf);
 assert.equal((await req('/member/panduan', { headers: { Cookie: mCookie } })).status, 200);
 assert.equal((await req('/member/rfq', { headers: { Cookie: mCookie } })).status, 403, 'RFQ leads must be blocked for interns');
 
-// Intern creates draft PRODUCT (spoofed status=published MUST be ignored)
+// Intern creates minimal PRODUCT -> auto-SEO fills meta/FAQ/specs/checklist & spoofed status=published MUST be ignored
 const mProdFd = new FormData();
 mProdFd.set('csrf', mCsrf);
-mProdFd.set('title', 'Jasa Uji Magang');
-mProdFd.set('summary', 'Ringkasan uji magang');
+mProdFd.set('title', 'Jasa Uji Magang Dinamo Bekasi');
+mProdFd.set('summary', 'Servis cepat dinamo pabrik');
 mProdFd.set('status', 'published');
 const mCreateRes = await req('/member/produk/new', { method: 'POST', headers: { Cookie: mCookie }, body: mProdFd });
 assert.equal(mCreateRes.status, 302);
 const mProdIdMatch = (mCreateRes.headers.get('location') || '').match(/\/member\/produk\/(\d+)/);
 assert.ok(mProdIdMatch);
+
+// Confirm auto-SEO boosted the minimal intern listing honestly (>= 90 SEO/AEO/Readability/Teknis)
+const mProdListHtml = await (await req('/member/produk', { headers: { Cookie: mCookie } })).text();
+assert.ok(mProdListHtml.includes('SEO 100%') || mProdListHtml.includes('SEO 9'), 'Auto-SEO should enrich minimal intern product');
+assert.ok(mProdListHtml.includes('AEO 100%') || mProdListHtml.includes('AEO 9'), 'Auto-SEO should populate FAQ/specs/checklist');
+
+// Cron endpoint MUST fail closed (401) without CRON_SECRET header
+const badCron = await req('/api/cron/publish');
+assert.equal(badCron.status, 401, 'Cron endpoint must reject unauthenticated calls with 401');
 
 // Intern creates draft ARTICLE (spoofed status=published MUST be ignored)
 const mArtFd = new FormData();

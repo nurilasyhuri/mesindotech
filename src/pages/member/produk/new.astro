@@ -1,11 +1,13 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
-import { queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { getSettings, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
+const settings = await getSettings();
 const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 
@@ -41,15 +43,24 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Judul minimal 3 karakter.';
     } else {
       // Security invariant: member listings are ALWAYS forced to 'draft' and owned by member.id
+      const auto = autoCompleteProductSeo({
+        title,
+        location,
+        unit,
+        summary,
+        bodyIntro,
+        settings,
+      });
       const created = await queryOne<{ id: number }>(
         `INSERT INTO products (
           slug, title, category_id, location, region_key, unit, min_order, availability,
           price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+          specs_json, checklist_json, faq_json, seo_title, seo_description,
           status, owner_id, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,'Sesuai diskusi','Konfirmasi via RFQ',$7,$8,'Minta Penawaran',$9,'cover',$10,$11,$12,'draft',$13,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+        ) VALUES ($1,$2,$3,$4,$5,$6,'Sesuai diskusi','Konfirmasi via RFQ',$7,$8,'Minta Penawaran',$9,'cover',$10,$11,$12,$13,$14,$15,$16,$17,'draft',$18,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
         RETURNING id`,
         [
-          slug,
+          slug.slice(0, 80),
           title,
           categoryId,
           location,
@@ -58,9 +69,14 @@ if (Astro.request.method === 'POST') {
           priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
           priceAmount,
           imageUrl,
-          title,
-          summary,
-          bodyIntro,
+          auto.alt,
+          auto.summary,
+          auto.bodyIntro,
+          JSON.stringify(auto.specs),
+          JSON.stringify(auto.checklist),
+          JSON.stringify(auto.faq),
+          auto.seoTitle,
+          auto.seoDescription,
           member.id,
         ],
       );

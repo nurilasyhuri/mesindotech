@@ -1,5 +1,6 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
 import {
   execute,
@@ -108,6 +109,22 @@ if (Astro.request.method === 'POST') {
       flashMsg = 'Judul minimal 3 karakter.';
     } else {
       try {
+        const auto = autoCompleteProductSeo({
+          title,
+          location,
+          unit,
+          minOrder,
+          availability,
+          summary,
+          bodyIntro,
+          alt,
+          seoTitle,
+          seoDescription,
+          specs: specs as SpecItem[],
+          checklist,
+          faq: faq as FaqItem[],
+          settings,
+        });
         await execute(
           `UPDATE products SET
             slug = $1, title = $2, category_id = $3, location = $4, region_key = $5, unit = $6, min_order = $7, availability = $8,
@@ -116,11 +133,11 @@ if (Astro.request.method === 'POST') {
             status = $25, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
            WHERE id = $26`,
           [
-            slug, title, categoryId, location, regionKey, unit, minOrder, availability,
+            slug.slice(0, 80), title, categoryId, location, regionKey, unit, minOrder, availability,
             priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult', priceAmount, priceLabel,
-            imageUrl, imageFit, alt, summary, bodyIntro,
-            JSON.stringify(specs), JSON.stringify(checklist), JSON.stringify(faq),
-            internalNote, reviewNote, waMessage, seoTitle, seoDescription, status, id,
+            imageUrl, imageFit, auto.alt, auto.summary, auto.bodyIntro,
+            JSON.stringify(auto.specs), JSON.stringify(auto.checklist), JSON.stringify(auto.faq),
+            internalNote, reviewNote, waMessage, auto.seoTitle, auto.seoDescription, status, id,
           ],
         );
         await syncProductTags(id, tagsRaw.split(','));

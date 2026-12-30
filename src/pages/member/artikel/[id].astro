@@ -1,14 +1,16 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { autoCompleteArticleSeo } from '../../../lib/auto-seo';
 import { estimateReadTime, plainTextToSections, sectionsToPlainText } from '../../../lib/article-format';
 import { verifyCsrf } from '../../../lib/auth';
-import { execute, queryAll, queryOne, type ArticleRow, type CategoryRow } from '../../../lib/db';
+import { execute, getSettings, queryAll, queryOne, type ArticleRow, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
 
 const member = Astro.locals.memberUser!;
+const settings = await getSettings();
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Draft artikel disimpan dan menunggu review admin.' : '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -60,12 +62,20 @@ if (Astro.request.method === 'POST') {
       flashMsg = 'Isi artikel tidak boleh kosong.';
     } else {
       // Contributor edits always reset status to 'draft' so admin re-reviews before publishing
+      const auto = autoCompleteArticleSeo({
+        title,
+        excerpt,
+        alt,
+        seoTitle,
+        seoDescription,
+        settings,
+      });
       await execute(
         `UPDATE articles SET
           title = $1, category_id = $2, excerpt = $3, image = $4, alt = $5, read_time = $6,
           sections_json = $7, seo_title = $8, seo_description = $9, status = 'draft', updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
          WHERE id = $10 AND owner_id = $11`,
-        [title, categoryId, excerpt, imageUrl, alt, estimateReadTime(body), JSON.stringify(sections), seoTitle, seoDescription, id, member.id],
+        [title, categoryId, auto.excerpt, imageUrl, auto.alt, estimateReadTime(body), JSON.stringify(sections), auto.seoTitle, auto.seoDescription, id, member.id],
       );
       flashMsg = 'Perubahan artikel disimpan dan masuk antrean review admin (draft).';
     }
