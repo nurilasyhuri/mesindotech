@@ -536,23 +536,20 @@ async function getDriver(): Promise<RawDriver> {
         }
       }
 
-      // One-time idempotent PKP catalog swap (preserves users, sessions, inquiries, analytics, site_url, and intern-owned drafts)
+      // Versioned idempotent PKP catalog upsert (preserves users, sessions, inquiries, analytics, site_url, and intern-owned drafts)
       const pkpRes = await drv.query("SELECT value FROM settings WHERE key = 'pkp_catalog_version'");
       const curPkp = String((pkpRes.rows[0] as { value?: unknown })?.value || '');
       if (curPkp !== PKP_CATALOG_VERSION) {
         await drv.withTransaction(async (tx) => {
-          await tx.execute('DELETE FROM product_tags WHERE product_id IN (SELECT id FROM products WHERE owner_id IS NULL)');
-          await tx.execute('DELETE FROM products WHERE owner_id IS NULL');
-          await tx.execute('DELETE FROM articles WHERE owner_id IS NULL');
-          await tx.execute('DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM product_tags)');
-          await tx.execute('DELETE FROM categories');
-          await tx.execute('DELETE FROM internal_links');
-
           const catIdBySlug = new Map<string, number>();
           for (const c of PKP_CATEGORIES) {
             const row = await tx.queryOne<{ id: number }>(
               `INSERT INTO categories (slug, name, short_desc, intro, image, image_fit, alt, seo_title, seo_description, sort_order)
                VALUES ($1,$2,$3,$4,$5,'cover',$6,$7,$8,$9)
+               ON CONFLICT (slug) DO UPDATE SET
+                 name = EXCLUDED.name, short_desc = EXCLUDED.short_desc, intro = EXCLUDED.intro,
+                 image = EXCLUDED.image, alt = EXCLUDED.alt, seo_title = EXCLUDED.seo_title,
+                 seo_description = EXCLUDED.seo_description, sort_order = EXCLUDED.sort_order
                RETURNING id`,
               [c.slug, c.name, c.short_desc, c.intro, c.image, c.alt, c.seo_title, c.seo_description, c.sort_order],
             );
@@ -567,7 +564,13 @@ async function getDriver(): Promise<RawDriver> {
                  specs_json, checklist_json, faq_json, internal_note, review_note, wa_message,
                  seo_title, seo_description, status, publish_at, created_at, updated_at
                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'consult',NULL,'Minta Penawaran',$9,$10,$11,$12,$13,$14,$15,$16,'','','',$17,$18,'published','',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
-               ON CONFLICT (slug) DO NOTHING
+               ON CONFLICT (slug) DO UPDATE SET
+                 title = EXCLUDED.title, category_id = EXCLUDED.category_id, location = EXCLUDED.location,
+                 summary = EXCLUDED.summary, body_intro = EXCLUDED.body_intro, specs_json = EXCLUDED.specs_json,
+                 checklist_json = EXCLUDED.checklist_json, faq_json = EXCLUDED.faq_json,
+                 seo_title = EXCLUDED.seo_title, seo_description = EXCLUDED.seo_description,
+                 alt = EXCLUDED.alt, updated_at = to_char(CURRENT_DATE,'YYYY-MM-DD')
+               WHERE products.owner_id IS NULL
                RETURNING id`,
               [
                 p.slug, p.title, catIdBySlug.get(p.category_slug) ?? null, p.location, p.region_key, p.unit, p.min_order, p.availability,
@@ -602,7 +605,12 @@ async function getDriver(): Promise<RawDriver> {
                  slug, title, excerpt, category_id, image, alt, read_time, sections_json,
                  seo_title, seo_description, status, publish_at, review_note, created_at, updated_at
                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'published','','',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
-               ON CONFLICT (slug) DO NOTHING`,
+               ON CONFLICT (slug) DO UPDATE SET
+                 title = EXCLUDED.title, excerpt = EXCLUDED.excerpt, category_id = EXCLUDED.category_id,
+                 sections_json = EXCLUDED.sections_json, seo_title = EXCLUDED.seo_title,
+                 seo_description = EXCLUDED.seo_description, alt = EXCLUDED.alt,
+                 updated_at = to_char(CURRENT_DATE,'YYYY-MM-DD')
+               WHERE articles.owner_id IS NULL`,
               [
                 a.slug, a.title, a.excerpt, catIdBySlug.get(a.category_slug) ?? null, a.image, a.alt, a.read_time,
                 JSON.stringify(a.sections), a.seo_title, a.seo_description,
