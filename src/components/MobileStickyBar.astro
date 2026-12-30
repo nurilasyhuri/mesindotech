@@ -1,7 +1,7 @@
 ---
 import { buildWaUrl, getSettings } from '../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 const path = Astro.url.pathname;
 const enableCart = settings.enable_rfq_cart === '1';
 const waHref = settings.whatsapp_number

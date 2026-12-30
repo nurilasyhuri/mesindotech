@@ -3,7 +3,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { auditMetadata } from '../../../lib/seo-audit';
 
 const onlyIssues = Astro.url.searchParams.get('filter') === 'issues';
-const result = auditMetadata();
+const result = await auditMetadata();
 const rows = onlyIssues ? result.rows.filter((r) => r.issues.length > 0) : result.rows;
 ---
 

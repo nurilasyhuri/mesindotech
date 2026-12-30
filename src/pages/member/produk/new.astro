@@ -1,13 +1,12 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 
 if (Astro.request.method === 'POST') {
@@ -42,15 +41,14 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Judul minimal 3 karakter.';
     } else {
       // Security invariant: member listings are ALWAYS forced to 'draft' and owned by member.id
-      const info = db
-        .prepare(
-          `INSERT INTO products (
-            slug, title, category_id, location, region_key, unit, min_order, availability,
-            price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
-            status, owner_id, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, 'Sesuai diskusi', 'Konfirmasi via RFQ', ?, ?, 'Minta Penawaran', ?, 'cover', ?, ?, ?, 'draft', ?, date('now'), date('now'))`,
-        )
-        .run(
+      const created = await queryOne<{ id: number }>(
+        `INSERT INTO products (
+          slug, title, category_id, location, region_key, unit, min_order, availability,
+          price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+          status, owner_id, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,'Sesuai diskusi','Konfirmasi via RFQ',$7,$8,'Minta Penawaran',$9,'cover',$10,$11,$12,'draft',$13,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+        RETURNING id`,
+        [
           slug,
           title,
           categoryId,
@@ -64,9 +62,10 @@ if (Astro.request.method === 'POST') {
           summary,
           bodyIntro,
           member.id,
-        );
-      const newId = Number(info.lastInsertRowid);
-      if (tagsRaw.trim()) syncProductTags(newId, tagsRaw.split(','));
+        ],
+      );
+      const newId = Number(created!.id);
+      if (tagsRaw.trim()) await syncProductTags(newId, tagsRaw.split(','));
       return Astro.redirect(`/member/produk/${newId}?saved=1`, 302);
     }
   }

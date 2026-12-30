@@ -2,8 +2,8 @@
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import { getSafeMinTagIndexCount, getSettings, getTagsWithCount, isTagIndexable } from '../../lib/db';
 
-const settings = getSettings();
-const tags = getTagsWithCount(true);
+const settings = await getSettings();
+const tags = await getTagsWithCount(true);
 const minCount = getSafeMinTagIndexCount(settings);
 const indexableTags = tags.filter((t) => isTagIndexable(t, settings));
 ---

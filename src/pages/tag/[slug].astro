@@ -2,27 +2,25 @@
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import Pagination from '../../components/Pagination.astro';
-import { getDb, getSettings, isTagIndexable, listPublishedProducts, type TagRow } from '../../lib/db';
+import { getSettings, isTagIndexable, listPublishedProducts, queryOne, type TagRow } from '../../lib/db';
 
 const slug = Astro.params.slug || '';
-const db = getDb();
-const tag = db
-  .prepare(
-    `SELECT t.*, COUNT(p.id) AS product_count
-     FROM tags t
-     LEFT JOIN product_tags pt ON pt.tag_id = t.id
-     LEFT JOIN products p ON p.id = pt.product_id AND p.status = 'published'
-     WHERE t.slug = ?
-     GROUP BY t.id`,
-  )
-  .get(slug) as TagRow | undefined;
+const tag = await queryOne<TagRow>(
+  `SELECT t.*, COUNT(p.id)::int AS product_count
+   FROM tags t
+   LEFT JOIN product_tags pt ON pt.tag_id = t.id
+   LEFT JOIN products p ON p.id = pt.product_id AND p.status = 'published'
+   WHERE t.slug = $1
+   GROUP BY t.id`,
+  [slug],
+);
 
 if (!tag) return new Response('Topik tidak ditemukan', { status: 404 });
 
-const settings = getSettings();
+const settings = await getSettings();
 const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
-const result = listPublishedProducts({ page, perPage: 24, tagSlug: slug });
+const result = await listPublishedProducts({ page, perPage: 24, tagSlug: slug });
 const indexable = isTagIndexable(tag, settings);
 const robots = indexable ? 'index,follow,max-image-preview:large' : 'noindex,follow';
 ---

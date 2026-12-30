@@ -1,11 +1,10 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, slugifyText, type CategoryRow } from '../../../lib/db';
+import { queryAll, queryOne, slugifyText, type CategoryRow } from '../../../lib/db';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 
 if (Astro.request.method === 'POST') {
@@ -39,13 +38,13 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Judul minimal 3 karakter.';
     } else {
       try {
-        const info = db
-          .prepare(
-            `INSERT INTO articles (slug, title, excerpt, category_id, image, alt, read_time, sections_json, seo_title, seo_description, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
-          )
-          .run(slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsedSections), seoTitle, seoDescription, status);
-        return Astro.redirect(`/admin/artikel/${info.lastInsertRowid}?saved=1`, 302);
+        const created = await queryOne<{ id: number }>(
+          `INSERT INTO articles (slug, title, excerpt, category_id, image, alt, read_time, sections_json, seo_title, seo_description, status, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+           RETURNING id`,
+          [slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsedSections), seoTitle, seoDescription, status],
+        );
+        return Astro.redirect(`/admin/artikel/${created!.id}?saved=1`, 302);
       } catch {
         errorMsg = 'Slug artikel sudah dipakai atau gagal menyimpan.';
       }

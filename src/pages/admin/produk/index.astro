@@ -1,11 +1,10 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { displayPrice, getDb, getSettings, safeImageUrl, type CategoryRow, type ProductRow } from '../../../lib/db';
+import { displayPrice, execute, getSettings, queryAll, queryOne, safeImageUrl, type CategoryRow, type ProductRow } from '../../../lib/db';
 import { decideProductSchema } from '../../../lib/seo';
 
-const db = getDb();
-const settings = getSettings();
+const settings = await getSettings();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -19,13 +18,13 @@ if (Astro.request.method === 'POST') {
   const id = Number.parseInt(String(fd.get('id') || ''), 10);
   if (id > 0) {
     if (action === 'delete') {
-      db.prepare('DELETE FROM products WHERE id = ?').run(id);
+      await execute('DELETE FROM products WHERE id = $1', [id]);
       flashMsg = 'Produk berhasil dihapus.';
     } else if (action === 'toggle') {
-      const row = db.prepare('SELECT status FROM products WHERE id = ?').get(id) as { status: string } | undefined;
+      const row = await queryOne<{ status: string }>('SELECT status FROM products WHERE id = $1', [id]);
       if (row) {
         const next = row.status === 'published' ? 'draft' : 'published';
-        db.prepare("UPDATE products SET status = ?, updated_at = date('now') WHERE id = ?").run(next, id);
+        await execute("UPDATE products SET status = $1, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE id = $2", [next, id]);
         flashMsg = `Status diubah menjadi ${next}.`;
       }
     }
@@ -40,31 +39,31 @@ const statusFilter = (Astro.url.searchParams.get('status') || '').trim();
 const catFilter = (Astro.url.searchParams.get('cat') || '').trim();
 
 const conds: string[] = [];
-const params: (string | number)[] = [];
+const params: unknown[] = [];
 if (q) {
-  conds.push('(p.title LIKE ? OR p.slug LIKE ? OR p.location LIKE ?)');
-  params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  params.push(`%${q}%`);
+  const i = params.length;
+  conds.push(`(p.title ILIKE $${i} OR p.slug ILIKE $${i} OR p.location ILIKE $${i})`);
 }
 if (statusFilter === 'published' || statusFilter === 'draft') {
-  conds.push('p.status = ?');
   params.push(statusFilter);
+  conds.push(`p.status = $${params.length}`);
 }
 if (catFilter) {
-  conds.push('c.slug = ?');
   params.push(catFilter);
+  conds.push(`c.slug = $${params.length}`);
 }
 const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-const products = db
-  .prepare(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     ${where}
-     ORDER BY p.updated_at DESC, p.id DESC`,
-  )
-  .all(...params) as unknown as ProductRow[];
+const products = await queryAll<ProductRow>(
+  `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+   FROM products p
+   LEFT JOIN categories c ON c.id = p.category_id
+   ${where}
+   ORDER BY p.updated_at DESC, p.id DESC`,
+  params,
+);
 
-const categories = db.prepare('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC');
 ---
 
 <AdminLayout title="Kelola Produk">

@@ -16,16 +16,16 @@ import { absUrl, buildProductJsonLd, productWaHref } from '../../lib/seo';
 import { getActiveInternalLinkRules, renderTextWithInternalLinks } from '../../lib/internal-links';
 
 const slug = Astro.params.slug || '';
-const product = getPublishedProductBySlug(slug);
+const product = await getPublishedProductBySlug(slug);
 
 if (!product) {
   return new Response('Produk tidak ditemukan', { status: 404 });
 }
 
-const settings = getSettings();
-const tags = getProductTags(product.id);
-const related = getRelatedProducts(product, 6);
-const categories = getCategoriesWithCount(true);
+const settings = await getSettings();
+const tags = await getProductTags(product.id);
+const related = await getRelatedProducts(product, 6);
+const categories = await getCategoriesWithCount(true);
 const specs = parseJsonArray<SpecItem>(product.specs_json);
 const checklist = parseJsonArray<string>(product.checklist_json);
 const faqs = parseJsonArray<FaqItem>(product.faq_json);
@@ -34,7 +34,7 @@ const path = `/produk/${product.slug}`;
 const canonicalUrl = absUrl(settings, path);
 const jsonLd = buildProductJsonLd(product, related, settings, canonicalUrl);
 const waHref = productWaHref(product, settings);
-const linkRules = getActiveInternalLinkRules();
+const linkRules = await getActiveInternalLinkRules();
 const linkedIntroHtml = renderTextWithInternalLinks(
   product.body_intro || product.summary || `${product.title} tersedia untuk konsultasi dan pengadaan melalui ${settings.brand}.`,
   linkRules,

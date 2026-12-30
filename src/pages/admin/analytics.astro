@@ -1,26 +1,23 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { getDb } from '../../lib/db';
+import { queryAll } from '../../lib/db';
 
-const db = getDb();
-const counts = db
-  .prepare("SELECT event_name, COUNT(*) AS cnt FROM analytics_events GROUP BY event_name")
-  .all() as { event_name: string; cnt: number }[];
+const counts = await queryAll<{ event_name: string; cnt: number }>(
+  'SELECT event_name, COUNT(*)::int AS cnt FROM analytics_events GROUP BY event_name',
+);
 const map = new Map(counts.map((r) => [r.event_name, Number(r.cnt)]));
 
-const bySource = db
-  .prepare(
-    `SELECT source, COUNT(*) AS cnt
-     FROM analytics_events
-     GROUP BY source
-     ORDER BY cnt DESC
-     LIMIT 12`,
-  )
-  .all() as { source: string; cnt: number }[];
+const bySource = await queryAll<{ source: string; cnt: number }>(
+  `SELECT source, COUNT(*)::int AS cnt
+   FROM analytics_events
+   GROUP BY source
+   ORDER BY cnt DESC
+   LIMIT 12`,
+);
 
-const recent = db
-  .prepare('SELECT id, event_name, page_path, source, label, created_at FROM analytics_events ORDER BY id DESC LIMIT 40')
-  .all() as { id: number; event_name: string; page_path: string; source: string; label: string; created_at: string }[];
+const recent = await queryAll<{ id: number; event_name: string; page_path: string; source: string; label: string; created_at: string }>(
+  'SELECT id, event_name, page_path, source, label, created_at FROM analytics_events ORDER BY id DESC LIMIT 40',
+);
 ---
 
 <AdminLayout title="Analytics & AI Referral">

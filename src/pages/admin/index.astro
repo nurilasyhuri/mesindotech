@@ -1,46 +1,40 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import {
-  getDb,
   getSafeMinTagIndexCount,
   getSettings,
   getTagsWithCount,
   isTagIndexable,
+  queryAll,
+  queryOne,
   type InquiryRow,
   type ProductRow,
 } from '../../lib/db';
 
-const db = getDb();
-const settings = getSettings();
-const totalPublished = (db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'published'").get() as { c: number }).c;
-const totalDraft = (db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'draft'").get() as { c: number }).c;
-const totalArticles = (db.prepare("SELECT COUNT(*) AS c FROM articles WHERE status = 'published'").get() as { c: number }).c;
-const totalCategories = (db.prepare('SELECT COUNT(*) AS c FROM categories').get() as { c: number }).c;
-const fixedPriceCount = (
-  db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'published' AND price_mode = 'fixed' AND price_amount > 0").get() as {
-    c: number;
-  }
-).c;
-const newInquiries = (db.prepare("SELECT COUNT(*) AS c FROM inquiries WHERE status = 'new'").get() as { c: number }).c;
+const settings = await getSettings();
+const totalPublished = Number((await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM products WHERE status = 'published'"))?.c || 0);
+const totalDraft = Number((await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM products WHERE status = 'draft'"))?.c || 0);
+const totalArticles = Number((await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM articles WHERE status = 'published'"))?.c || 0);
+const totalCategories = Number((await queryOne<{ c: number }>('SELECT COUNT(*)::int AS c FROM categories'))?.c || 0);
+const fixedPriceCount = Number(
+  (await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM products WHERE status = 'published' AND price_mode = 'fixed' AND price_amount > 0"))?.c || 0,
+);
+const newInquiries = Number((await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM inquiries WHERE status = 'new'"))?.c || 0);
 
-const allTags = getTagsWithCount(true);
+const allTags = await getTagsWithCount(true);
 const indexableTagCount = allTags.filter((t) => isTagIndexable(t, settings)).length;
 const noindexTagCount = allTags.length - indexableTagCount;
 const minTagThreshold = getSafeMinTagIndexCount(settings);
 
-const recentProducts = db
-  .prepare(
-    `SELECT p.*, c.name AS category_name
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     ORDER BY p.updated_at DESC, p.id DESC
-     LIMIT 6`,
-  )
-  .all() as unknown as ProductRow[];
+const recentProducts = await queryAll<ProductRow>(
+  `SELECT p.*, c.name AS category_name
+   FROM products p
+   LEFT JOIN categories c ON c.id = p.category_id
+   ORDER BY p.updated_at DESC, p.id DESC
+   LIMIT 6`,
+);
 
-const recentInquiries = db
-  .prepare('SELECT * FROM inquiries ORDER BY id DESC LIMIT 5')
-  .all() as unknown as InquiryRow[];
+const recentInquiries = await queryAll<InquiryRow>('SELECT * FROM inquiries ORDER BY id DESC LIMIT 5');
 ---
 
 <AdminLayout title="Dashboard">

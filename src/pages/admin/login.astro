@@ -13,7 +13,7 @@ import {
 } from '../../lib/auth';
 import { getSettings } from '../../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 const nextTarget = safeNextAdminPath(Astro.url.searchParams.get('next'));
 
 if (Astro.locals.user) {
@@ -30,16 +30,16 @@ if (Astro.request.method === 'POST') {
   const clientIp = Astro.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   const rateKey = `admin:${clientIp}:${emailVal}`;
 
-  if (isRateLimited(rateKey)) {
+  if (await isRateLimited(rateKey)) {
     errorMsg = 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.';
   } else {
-    const user = findUserByEmail(emailVal);
+    const user = await findUserByEmail(emailVal);
     if (!user || user.role !== 'admin' || user.status !== 'approved' || !verifyPassword(password, user.password_hash)) {
-      recordFailedLogin(rateKey);
+      await recordFailedLogin(rateKey);
       errorMsg = 'Email atau password admin tidak sesuai.';
     } else {
-      clearFailedLogins(rateKey);
-      const sess = createSession(user.id);
+      await clearFailedLogins(rateKey);
+      const sess = await createSession(user.id);
       const isHttps = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
       setSessionCookie(Astro.cookies, sess.rawToken, isHttps);
       return Astro.redirect(nextTarget, 302);

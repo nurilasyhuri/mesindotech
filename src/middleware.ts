@@ -24,19 +24,27 @@ function isPublicMemberPath(pathname: string): boolean {
   );
 }
 
-function applySecurityHeaders(headers: Headers, isPrivate: boolean): void {
+async function applySecurityHeaders(headers: Headers, isPrivate: boolean): Promise<void> {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  const s = getSettings();
+  let ga4 = '';
+  let pixel = '';
+  try {
+    const s = await getSettings();
+    ga4 = s.ga4_id;
+    pixel = s.meta_pixel_id;
+  } catch {
+    // Keep security headers intact even if DB is temporarily unreachable
+  }
   const extraScripts: string[] = [];
   const extraConnect: string[] = [];
-  if (s.ga4_id) {
+  if (ga4) {
     extraScripts.push('https://www.googletagmanager.com');
     extraConnect.push('https://www.google-analytics.com', 'https://region1.google-analytics.com');
   }
-  if (s.meta_pixel_id) {
+  if (pixel) {
     extraScripts.push('https://connect.facebook.net');
     extraConnect.push('https://www.facebook.com');
   }
@@ -58,8 +66,6 @@ function applySecurityHeaders(headers: Headers, isPrivate: boolean): void {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  // Always read normalized context.url.pathname (never raw context.request.url)
-  // to avoid //admin or /%61dmin authorization bypasses.
   const pathname = context.url.pathname;
 
   context.locals.user = null;
@@ -69,13 +75,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.memberSessionTokenHash = null;
   context.locals.memberCsrfToken = null;
 
-  // Redirect legacy /index.php to /
   if (pathname === '/index.php') {
     return context.redirect('/', 301);
   }
 
-  // Promote scheduled draft products/articles whose publish_at timestamp is due (throttled 60s)
-  runDueSchedulerThrottled();
+  await runDueSchedulerThrottled();
 
   const adminRoute = isAdminPath(pathname);
   const memberRoute = isMemberPath(pathname);
@@ -85,13 +89,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     if (!verifySameOrigin(context.request, context.url)) {
       const res = new Response('Forbidden: cross-origin request rejected', { status: 403 });
-      applySecurityHeaders(res.headers, isPrivate);
+      await applySecurityHeaders(res.headers, isPrivate);
       return res;
     }
   }
 
   if (adminRoute) {
-    const session = getSessionFromCookie(context.cookies);
+    const session = await getSessionFromCookie(context.cookies);
     if (session) {
       context.locals.user = session.user;
       context.locals.sessionTokenHash = session.tokenHash;
@@ -101,13 +105,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!isPublicAdminPath(pathname) && !session) {
       const nextTarget = encodeURIComponent(pathname + context.url.search);
       const res = context.redirect(`/admin/login?next=${nextTarget}`, 302);
-      applySecurityHeaders(res.headers, true);
+      await applySecurityHeaders(res.headers, true);
       return res;
     }
   }
 
   if (memberRoute) {
-    const session = getMemberSessionFromCookie(context.cookies);
+    const session = await getMemberSessionFromCookie(context.cookies);
     if (session) {
       context.locals.memberUser = session.user;
       context.locals.memberSessionTokenHash = session.tokenHash;
@@ -117,12 +121,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!isPublicMemberPath(pathname) && !session) {
       const nextTarget = encodeURIComponent(pathname + context.url.search);
       const res = context.redirect(`/member/login?next=${nextTarget}`, 302);
-      applySecurityHeaders(res.headers, true);
+      await applySecurityHeaders(res.headers, true);
       return res;
     }
   }
 
   const response = await next();
-  applySecurityHeaders(response.headers, isPrivate);
+  await applySecurityHeaders(response.headers, isPrivate);
   return response;
 });

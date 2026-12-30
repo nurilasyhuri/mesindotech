@@ -1,9 +1,8 @@
 ---
 import MemberLayout from '../../layouts/MemberLayout.astro';
 import { hashPassword, verifyCsrf, verifyPassword } from '../../lib/auth';
-import { getDb } from '../../lib/db';
+import { execute, queryOne } from '../../lib/db';
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = '';
@@ -18,7 +17,7 @@ if (Astro.request.method === 'POST') {
   if (action === 'password') {
     const oldPw = String(fd.get('current_password') || '');
     const newPw = String(fd.get('new_password') || '');
-    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(member.id) as { password_hash: string } | undefined;
+    const row = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [member.id]);
     if (!row || !verifyPassword(oldPw, row.password_hash)) {
       flashType = 'err';
       flashMsg = 'Password saat ini salah.';
@@ -26,7 +25,7 @@ if (Astro.request.method === 'POST') {
       flashType = 'err';
       flashMsg = 'Password baru minimal 10 karakter.';
     } else {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPw), member.id);
+      await execute('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPassword(newPw), member.id]);
       flashMsg = 'Password berhasil diperbarui.';
     }
   } else {
@@ -37,18 +36,16 @@ if (Astro.request.method === 'POST') {
       flashType = 'err';
       flashMsg = 'Nama minimal 2 karakter.';
     } else {
-      db.prepare('UPDATE users SET name = ?, company = ?, phone = ? WHERE id = ?').run(name, company, phone, member.id);
+      await execute('UPDATE users SET name = $1, company = $2, phone = $3 WHERE id = $4', [name, company, phone, member.id]);
       flashMsg = 'Profil berhasil diperbarui.';
     }
   }
 }
 
-const current = db.prepare('SELECT name, email, company, phone FROM users WHERE id = ?').get(member.id) as {
-  name: string;
-  email: string;
-  company: string;
-  phone: string;
-};
+const current = (await queryOne<{ name: string; email: string; company: string; phone: string }>(
+  'SELECT name, email, company, phone FROM users WHERE id = $1',
+  [member.id],
+))!;
 ---
 
 <MemberLayout title="Profil & Password">

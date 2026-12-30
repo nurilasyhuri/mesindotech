@@ -12,7 +12,7 @@ if (Astro.request.method === 'POST') {
   if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
     return new Response('Invalid CSRF token', { status: 403 });
   }
-  saveSettings({
+  await saveSettings({
     schema_org_type: fd.get('schema_org_type') === 'LocalBusiness' ? 'LocalBusiness' : 'Organization',
     schema_legal_name: String(fd.get('schema_legal_name') || '').trim(),
     schema_price_currency: String(fd.get('schema_price_currency') || 'IDR').trim().toUpperCase().slice(0, 3) || 'IDR',
@@ -23,7 +23,7 @@ if (Astro.request.method === 'POST') {
   flashMsg = 'Data Schema global berhasil diperbarui. Seluruh JSON-LD publik langsung sinkron.';
 }
 
-const settings = getSettings();
+const settings = await getSettings();
 const previewOrg = JSON.stringify({ '@context': 'https://schema.org', '@graph': baseGraph(settings).nodes }, null, 2);
 ---
 

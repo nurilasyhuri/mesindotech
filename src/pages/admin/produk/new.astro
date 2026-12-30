@@ -1,12 +1,11 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
-const categories = db.prepare('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 
 if (Astro.request.method === 'POST') {
@@ -83,27 +82,27 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Judul minimal 3 karakter.';
     } else {
       try {
-        const info = db
-          .prepare(
-            `INSERT INTO products (
-              slug, title, category_id, location, region_key, unit, min_order, availability,
-              price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
-              specs_json, checklist_json, faq_json, internal_note, wa_message, seo_title, seo_description, status,
-              created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
-          )
-          .run(
+        const created = await queryOne<{ id: number }>(
+          `INSERT INTO products (
+            slug, title, category_id, location, region_key, unit, min_order, availability,
+            price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+            specs_json, checklist_json, faq_json, internal_note, wa_message, seo_title, seo_description, status,
+            created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+          RETURNING id`,
+          [
             slug, title, categoryId, location, regionKey, unit, minOrder, availability,
             priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult', priceAmount, priceLabel,
             imageUrl, imageFit, alt, summary, bodyIntro,
             JSON.stringify(specs), JSON.stringify(checklist), JSON.stringify(faq),
             internalNote, waMessage, seoTitle, seoDescription, status,
-          );
-        const newId = Number(info.lastInsertRowid);
-        syncProductTags(newId, tagsRaw.split(','));
+          ],
+        );
+        const newId = Number(created!.id);
+        await syncProductTags(newId, tagsRaw.split(','));
         return Astro.redirect(`/admin/produk/${newId}?saved=1`, 302);
       } catch (e) {
-        errorMsg = e instanceof Error && e.message.includes('UNIQUE')
+        errorMsg = e instanceof Error && (e.message.includes('UNIQUE') || e.message.includes('unique'))
           ? `Slug "${slug}" sudah dipakai produk lain.`
           : 'Gagal menyimpan produk.';
       }

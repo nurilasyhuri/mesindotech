@@ -1,10 +1,9 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, getRelatedProducts, getSettings, saveSettings, type ProductRow } from '../../../lib/db';
+import { getRelatedProducts, getSettings, queryAll, saveSettings, type ProductRow } from '../../../lib/db';
 import { absUrl, buildProductJsonLd, decideProductSchema } from '../../../lib/seo';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 
@@ -14,20 +13,18 @@ if (Astro.request.method === 'POST') {
     return new Response('Invalid CSRF token', { status: 403 });
   }
   const mode = fd.get('seo_strict_mode') === 'permissive' ? 'permissive' : 'strict';
-  saveSettings({ seo_strict_mode: mode });
+  await saveSettings({ seo_strict_mode: mode });
   flashMsg = `Mode Schema diubah ke "${mode}".`;
 }
 
-const settings = getSettings();
-const products = db
-  .prepare(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.status = 'published'
-     ORDER BY p.id ASC`,
-  )
-  .all() as unknown as ProductRow[];
+const settings = await getSettings();
+const products = await queryAll<ProductRow>(
+  `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+   FROM products p
+   LEFT JOIN categories c ON c.id = p.category_id
+   WHERE p.status = 'published'
+   ORDER BY p.id ASC`,
+);
 
 const decisions = products.map((p) => ({ product: p, decision: decideProductSchema(p, settings) }));
 const productSchemaCount = decisions.filter((d) => d.decision.type === 'Product').length;
@@ -39,7 +36,7 @@ const previewJson = previewProduct
   ? JSON.stringify(
       buildProductJsonLd(
         previewProduct,
-        getRelatedProducts(previewProduct, 6),
+        await getRelatedProducts(previewProduct, 6),
         settings,
         absUrl(settings, `/produk/${previewProduct.slug}`),
       ),

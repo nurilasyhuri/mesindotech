@@ -1,10 +1,9 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../lib/auth';
-import { getDb, getSafeMinTagIndexCount, getSettings, getTagsWithCount, isTagIndexable } from '../../lib/db';
+import { execute, getSafeMinTagIndexCount, getSettings, getTagsWithCount, isTagIndexable } from '../../lib/db';
 
-const db = getDb();
-const settings = getSettings();
+const settings = await getSettings();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 
@@ -18,16 +17,16 @@ if (Astro.request.method === 'POST') {
   if (id > 0 && action === 'override') {
     const mode = String(fd.get('index_override') || 'auto');
     if (['auto', 'index', 'noindex'].includes(mode)) {
-      db.prepare('UPDATE tags SET index_override = ? WHERE id = ?').run(mode, id);
+      await execute('UPDATE tags SET index_override = $1 WHERE id = $2', [mode, id]);
       flashMsg = 'Aturan index tag diperbarui.';
     }
   } else if (id > 0 && action === 'delete') {
-    db.prepare('DELETE FROM tags WHERE id = ?').run(id);
+    await execute('DELETE FROM tags WHERE id = $1', [id]);
     flashMsg = 'Tag dihapus.';
   }
 }
 
-const tags = getTagsWithCount(false);
+const tags = await getTagsWithCount(false);
 const minCount = getSafeMinTagIndexCount(settings);
 ---
 

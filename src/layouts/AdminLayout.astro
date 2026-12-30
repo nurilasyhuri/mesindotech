@@ -1,21 +1,20 @@
 ---
 import { Font } from 'astro:assets';
 import '../styles/admin.css';
-import { getDb, getSettings } from '../lib/db';
+import { getSettings, queryOne } from '../lib/db';
 
 interface Props {
   title: string;
 }
 
 const { title } = Astro.props;
-const settings = getSettings();
+const settings = await getSettings();
 const user = Astro.locals.user;
 const csrfToken = Astro.locals.csrfToken || '';
 const path = Astro.url.pathname;
 
-const db = getDb();
-const newInquiries = (db.prepare("SELECT COUNT(*) AS cnt FROM inquiries WHERE status = 'new'").get() as { cnt: number }).cnt;
-const pendingMembers = (db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'member' AND status = 'pending'").get() as { cnt: number }).cnt;
+const newInquiries = Number((await queryOne<{ cnt: number }>("SELECT COUNT(*)::int AS cnt FROM inquiries WHERE status = 'new'"))?.cnt || 0);
+const pendingMembers = Number((await queryOne<{ cnt: number }>("SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'member' AND status = 'pending'"))?.cnt || 0);
 
 const isActive = (href: string) => {
   if (href === '/admin') return path === '/admin' || path === '/admin/';

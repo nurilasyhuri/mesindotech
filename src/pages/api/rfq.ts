@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getDb } from '../../lib/db';
+import { execute } from '../../lib/db';
 
 interface CartItemPayload {
   title?: string;
@@ -10,7 +10,6 @@ interface CartItemPayload {
 export const POST: APIRoute = async ({ request }) => {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    // Honeypot
     if (String(body.website_hp || '').trim() !== '') {
       return new Response(JSON.stringify({ ok: true }), {
         status: 200,
@@ -63,15 +62,13 @@ export const POST: APIRoute = async ({ request }) => {
     const subject = items.length > 0 ? `RFQ Keranjang (${items.length} item)` : 'Konsultasi RFQ';
     const source = String(body.source || 'direct').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) || 'direct';
 
-    const db = getDb();
-    db.prepare(
-      'INSERT INTO inquiries (name, phone, city, subject, message, product_slug, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(name, phone, city, subject, message, items[0]?.slug || '', 'new');
-    db.prepare('INSERT INTO analytics_events (event_name, page_path, source, label) VALUES (?, ?, ?, ?)').run(
-      'rfq_submit',
-      '/api/rfq',
-      source,
-      subject,
+    await execute(
+      'INSERT INTO inquiries (name, phone, city, subject, message, product_slug, status) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [name, phone, city, subject, message, items[0]?.slug || '', 'new'],
+    );
+    await execute(
+      'INSERT INTO analytics_events (event_name, page_path, source, label) VALUES ($1, $2, $3, $4)',
+      ['rfq_submit', '/api/rfq', source, subject],
     );
 
     return new Response(JSON.stringify({ ok: true, count: items.length }), {

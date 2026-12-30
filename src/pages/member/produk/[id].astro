@@ -1,22 +1,21 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, getProductTags, slugifyText, syncProductTags, type CategoryRow, type ProductRow } from '../../../lib/db';
+import { execute, getProductTags, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow, type ProductRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Pengajuan disimpan (status draft menunggu review admin).' : '';
 let flashType: 'ok' | 'err' = 'ok';
 
-// Ownership check BEFORE any read/write
-const existing = db
-  .prepare('SELECT * FROM products WHERE id = ? AND owner_id = ?')
-  .get(id, member.id) as unknown as ProductRow | undefined;
+const existing = await queryOne<ProductRow>(
+  'SELECT * FROM products WHERE id = $1 AND owner_id = $2',
+  [id, member.id],
+);
 if (!existing) {
   return new Response('Listing tidak ditemukan atau bukan milik akun Anda.', { status: 404 });
 }
@@ -27,7 +26,7 @@ if (Astro.request.method === 'POST') {
     return new Response('Invalid CSRF token', { status: 403 });
   }
   if (fd.get('action') === 'delete') {
-    db.prepare('DELETE FROM products WHERE id = ? AND owner_id = ?').run(id, member.id);
+    await execute('DELETE FROM products WHERE id = $1 AND owner_id = $2', [id, member.id]);
     return Astro.redirect('/member/produk', 302);
   }
 
@@ -55,35 +54,36 @@ if (Astro.request.method === 'POST') {
 
   if (flashType !== 'err' && title.length >= 3) {
     // Member edits reset status to 'draft' so admin re-approves changes before going live
-    db.prepare(
+    await execute(
       `UPDATE products SET
-        title = ?, category_id = ?, location = ?, region_key = ?, unit = ?,
-        price_mode = ?, price_amount = ?, image = ?, alt = ?, summary = ?, body_intro = ?,
-        status = 'draft', updated_at = date('now')
-       WHERE id = ? AND owner_id = ?`,
-    ).run(
-      title,
-      categoryId,
-      location,
-      slugifyText(location.split(',')[0] || 'nasional') || 'nasional',
-      unit,
-      priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
-      priceAmount,
-      imageUrl,
-      title,
-      summary,
-      bodyIntro,
-      id,
-      member.id,
+        title = $1, category_id = $2, location = $3, region_key = $4, unit = $5,
+        price_mode = $6, price_amount = $7, image = $8, alt = $9, summary = $10, body_intro = $11,
+        status = 'draft', updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+       WHERE id = $12 AND owner_id = $13`,
+      [
+        title,
+        categoryId,
+        location,
+        slugifyText(location.split(',')[0] || 'nasional') || 'nasional',
+        unit,
+        priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
+        priceAmount,
+        imageUrl,
+        title,
+        summary,
+        bodyIntro,
+        id,
+        member.id,
+      ],
     );
-    syncProductTags(id, tagsRaw.split(','));
+    await syncProductTags(id, tagsRaw.split(','));
     flashMsg = 'Perubahan disimpan dan masuk antrean review admin (draft).';
   }
 }
 
-const product = db.prepare('SELECT * FROM products WHERE id = ? AND owner_id = ?').get(id, member.id) as unknown as ProductRow;
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
-const tags = getProductTags(product.id);
+const product = (await queryOne<ProductRow>('SELECT * FROM products WHERE id = $1 AND owner_id = $2', [id, member.id]))!;
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
+const tags = await getProductTags(product.id);
 ---
 
 <MemberLayout title="Edit Listing Saya">

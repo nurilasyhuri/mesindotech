@@ -1,23 +1,20 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
 import ProductCard from '../components/ProductCard.astro';
-import { getCategoriesWithCount, getDb, getSettings, listPublishedArticles, safeImageUrl, type ProductRow } from '../lib/db';
+import { getCategoriesWithCount, getSettings, listPublishedArticles, queryAll, safeImageUrl, type ProductRow } from '../lib/db';
 import { absUrl, baseGraph } from '../lib/seo';
 
-const settings = getSettings();
-const db = getDb();
-const latestProducts = db
-  .prepare(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.status = 'published'
-     ORDER BY CASE WHEN c.slug = 'sparepart-motor' THEN 1 ELSE 0 END, p.id ASC
-     LIMIT 8`,
-  )
-  .all() as unknown as ProductRow[];
-const categories = getCategoriesWithCount(true);
-const { items: latestArticles } = listPublishedArticles({ perPage: 3 });
+const settings = await getSettings();
+const latestProducts = await queryAll<ProductRow>(
+  `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+   FROM products p
+   LEFT JOIN categories c ON c.id = p.category_id
+   WHERE p.status = 'published'
+   ORDER BY CASE WHEN c.slug = 'sparepart-motor' THEN 1 ELSE 0 END, p.id ASC
+   LIMIT 8`,
+);
+const categories = await getCategoriesWithCount(true);
+const { items: latestArticles } = await listPublishedArticles({ perPage: 3 });
 
 const { orgId, siteId, nodes } = baseGraph(settings);
 const homeUrl = absUrl(settings, '/');

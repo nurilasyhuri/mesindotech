@@ -1,10 +1,9 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../lib/auth';
-import { getDb, type ArticleRow, type ProductRow } from '../../lib/db';
+import { execute, queryAll, type ArticleRow, type ProductRow } from '../../lib/db';
 import { formatWibDisplay, isoToWibLocalInput, normalizePublishAtToIso, runDueScheduler } from '../../lib/scheduler';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -16,14 +15,14 @@ if (Astro.request.method === 'POST') {
   }
   const action = String(fd.get('action') || '');
   if (action === 'run_now') {
-    const res = runDueScheduler();
+    const res = await runDueScheduler();
     flashMsg = `Scheduler dijalankan: ${res.publishedProducts} produk & ${res.publishedArticles} artikel diterbitkan otomatis.`;
   } else if (action === 'schedule') {
     const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
     const id = Number.parseInt(String(fd.get('id') || ''), 10);
     const iso = normalizePublishAtToIso(String(fd.get('publish_at') || ''));
     if (id > 0) {
-      db.prepare(`UPDATE ${kind} SET publish_at = ?, updated_at = date('now') WHERE id = ?`).run(iso, id);
+      await execute(`UPDATE ${kind} SET publish_at = $1, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE id = $2`, [iso, id]);
       flashMsg = iso ? `Jadwal publikasi diset ke ${formatWibDisplay(iso)}.` : 'Jadwal publikasi dihapus.';
     } else {
       flashType = 'err';
@@ -33,25 +32,25 @@ if (Astro.request.method === 'POST') {
     const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
     const id = Number.parseInt(String(fd.get('id') || ''), 10);
     if (id > 0) {
-      db.prepare(`UPDATE ${kind} SET publish_at = '' WHERE id = ?`).run(id);
+      await execute(`UPDATE ${kind} SET publish_at = '' WHERE id = $1`, [id]);
       flashMsg = 'Jadwal dibatalkan.';
     }
   }
 }
 
-const scheduledProducts = db
-  .prepare("SELECT id, title, slug, status, publish_at FROM products WHERE publish_at != '' ORDER BY publish_at ASC")
-  .all() as unknown as (ProductRow & { publish_at: string })[];
-const scheduledArticles = db
-  .prepare("SELECT id, title, slug, status, publish_at FROM articles WHERE publish_at != '' ORDER BY publish_at ASC")
-  .all() as unknown as (ArticleRow & { publish_at: string })[];
+const scheduledProducts = await queryAll<ProductRow & { publish_at: string }>(
+  "SELECT id, title, slug, status, publish_at FROM products WHERE publish_at != '' ORDER BY publish_at ASC",
+);
+const scheduledArticles = await queryAll<ArticleRow & { publish_at: string }>(
+  "SELECT id, title, slug, status, publish_at FROM articles WHERE publish_at != '' ORDER BY publish_at ASC",
+);
 
-const draftProducts = db
-  .prepare("SELECT id, title, slug, publish_at FROM products WHERE status = 'draft' ORDER BY id DESC")
-  .all() as unknown as (ProductRow & { publish_at: string })[];
-const draftArticles = db
-  .prepare("SELECT id, title, slug, publish_at FROM articles WHERE status = 'draft' ORDER BY id DESC")
-  .all() as unknown as (ArticleRow & { publish_at: string })[];
+const draftProducts = await queryAll<ProductRow & { publish_at: string }>(
+  "SELECT id, title, slug, publish_at FROM products WHERE status = 'draft' ORDER BY id DESC",
+);
+const draftArticles = await queryAll<ArticleRow & { publish_at: string }>(
+  "SELECT id, title, slug, publish_at FROM articles WHERE status = 'draft' ORDER BY id DESC",
+);
 
 const queue = [
   ...scheduledProducts.map((p) => ({ kind: 'produk' as const, ...p })),

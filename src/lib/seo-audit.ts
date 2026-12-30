@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import {
-  getDb,
   getSafeMinTagIndexCount,
   getSettings,
   getTagsWithCount,
   isTagIndexable,
+  queryAll,
+  queryOne,
   type ArticleRow,
   type ProductRow,
 } from './db';
@@ -25,15 +26,19 @@ export interface MetadataIssueRow {
   issues: string[];
 }
 
-export function auditMetadata(): { rows: MetadataIssueRow[]; withIssues: number; dupTitles: number; dupDescs: number } {
-  const db = getDb();
-  const settings = getSettings();
-  const products = db
-    .prepare('SELECT id, slug, title, seo_title, seo_description, summary, alt, status FROM products ORDER BY status DESC, id DESC')
-    .all() as unknown as ProductRow[];
-  const articles = db
-    .prepare('SELECT id, slug, title, seo_title, seo_description, excerpt, alt, status FROM articles ORDER BY status DESC, id DESC')
-    .all() as unknown as ArticleRow[];
+export async function auditMetadata(): Promise<{
+  rows: MetadataIssueRow[];
+  withIssues: number;
+  dupTitles: number;
+  dupDescs: number;
+}> {
+  const settings = await getSettings();
+  const products = await queryAll<ProductRow>(
+    'SELECT id, slug, title, seo_title, seo_description, summary, alt, status FROM products ORDER BY status DESC, id DESC',
+  );
+  const articles = await queryAll<ArticleRow>(
+    'SELECT id, slug, title, seo_title, seo_description, excerpt, alt, status FROM articles ORDER BY status DESC, id DESC',
+  );
 
   const draftRows: MetadataIssueRow[] = [];
   for (const p of products) {
@@ -113,26 +118,24 @@ export interface TechnicalCheck {
   detail: string;
 }
 
-export function auditTechnical(): {
+export async function auditTechnical(): Promise<{
   checks: TechnicalCheck[];
   brokenImages: { kind: string; title: string; image: string; id: number }[];
   orphanProducts: { id: number; title: string; slug: string }[];
   sitemapStats: { pages: number; products: number; articles: number; indexableTags: number; noindexTags: number };
-} {
-  const db = getDb();
-  const settings = getSettings();
-  const products = db
-    .prepare("SELECT id, slug, title, image, status, price_mode, price_amount FROM products WHERE status = 'published'")
-    .all() as unknown as ProductRow[];
-  const articles = db
-    .prepare("SELECT id, slug, title, image FROM articles WHERE status = 'published'")
-    .all() as unknown as ArticleRow[];
-  const allTags = getTagsWithCount(true);
+}> {
+  const settings = await getSettings();
+  const products = await queryAll<ProductRow>(
+    "SELECT id, slug, title, image, status, price_mode, price_amount FROM products WHERE status = 'published'",
+  );
+  const articles = await queryAll<ArticleRow>(
+    "SELECT id, slug, title, image FROM articles WHERE status = 'published'",
+  );
+  const allTags = await getTagsWithCount(true);
   const indexableTags = allTags.filter((t) => isTagIndexable(t, settings));
   const noindexTags = allTags.length - indexableTags.length;
-  const activeRules = getActiveInternalLinkRules();
+  const activeRules = await getActiveInternalLinkRules();
 
-  // Check local image existence on disk
   const publicDir = resolve('./public');
   const uploadsDir = resolve(process.env.UPLOADS_DIR || './data/uploads');
   const brokenImages: { kind: string; title: string; image: string; id: number }[] = [];
@@ -142,6 +145,12 @@ export function auditTechnical(): {
     if (!v) {
       brokenImages.push({ kind, id, title, image: '(kosong)' });
       return;
+    }
+    if (v.startsWith('https://') || v.startsWith('http://')) {
+      return; // External/Blob CDN URLs
+    }
+    if (process.env.VERCEL === '1') {
+      return; // public/ static assets are served by Vercel CDN, not on serverless fs
     }
     if (v.startsWith('/uploads/')) {
       const f = join(uploadsDir, basename(v));
@@ -155,26 +164,25 @@ export function auditTechnical(): {
   for (const p of products) checkImg('produk', p.id, p.title, p.image);
   for (const a of articles) checkImg('artikel', a.id, a.title, a.image);
 
-  // Check orphan products (0 tags AND not targeted by any active internal link rule)
+  const tagCountsRows = await queryAll<{ product_id: number; c: number }>(
+    'SELECT product_id, COUNT(*)::int AS c FROM product_tags GROUP BY product_id',
+  );
+  const tagCountMap = new Map(tagCountsRows.map((r) => [Number(r.product_id), Number(r.c)]));
   const linkedPaths = new Set(activeRules.map((r) => r.target_url.replace(/\/+$/, '')));
   const orphanProducts: { id: number; title: string; slug: string }[] = [];
-  const tagCountStmt = db.prepare('SELECT COUNT(*) AS c FROM product_tags WHERE product_id = ?');
   for (const p of products) {
-    const tCnt = Number((tagCountStmt.get(p.id) as { c: number }).c || 0);
-    if (tCnt === 0 && !linkedPaths.has(`/produk/${p.slug}`)) {
+    if ((tagCountMap.get(Number(p.id)) || 0) === 0 && !linkedPaths.has(`/produk/${p.slug}`)) {
       orphanProducts.push({ id: p.id, title: p.title, slug: p.slug });
     }
   }
 
-  const fixedPriceCount = products.filter((p) => p.price_mode === 'fixed' && (p.price_amount ?? 0) > 0).length;
+  const fixedPriceCount = products.filter((p) => p.price_mode === 'fixed' && Number(p.price_amount ?? 0) > 0).length;
   const thinRatio = products.length > 0 ? allTags.length / products.length : 0;
   const minTag = getSafeMinTagIndexCount(settings);
-  const categoriesCount = (
-    db.prepare(
-      "SELECT COUNT(DISTINCT c.id) AS c FROM categories c JOIN products p ON p.category_id = c.id AND p.status = 'published'",
-    ).get() as { c: number }
-  ).c;
-
+  const catRow = await queryOne<{ c: number }>(
+    "SELECT COUNT(DISTINCT c.id)::int AS c FROM categories c JOIN products p ON p.category_id = c.id AND p.status = 'published'",
+  );
+  const categoriesCount = Number(catRow?.c || 0);
   const pagesInSitemap = 5 + categoriesCount + (indexableTags.length > 0 ? 1 + indexableTags.length : 0);
 
   const checks: TechnicalCheck[] = [
@@ -199,11 +207,11 @@ export function auditTechnical(): {
       detail: `${indexableTags.length} tag di-index, ${noindexTags} otomatis noindex (ambang < ${minTag}, rasio total ${thinRatio.toFixed(2)}:1).`,
     },
     {
-      label: 'Validasi File Gambar Lokal',
+      label: 'Validasi File Gambar',
       status: brokenImages.length === 0 ? 'pass' : 'fail',
       detail:
         brokenImages.length === 0
-          ? `Semua ${products.length + articles.length} gambar lokal produk & artikel tersedia di disk.`
+          ? `Semua ${products.length + articles.length} gambar produk & artikel tervalidasi.`
           : `Ditemukan ${brokenImages.length} path gambar lokal yang hilang.`,
     },
     {

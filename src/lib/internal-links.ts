@@ -1,4 +1,4 @@
-import { getDb, type InternalLinkRule } from './db';
+import { queryAll, type InternalLinkRule } from './db';
 
 export function escapeHtml(value: string): string {
   return value
@@ -26,25 +26,18 @@ export function safeInternalTargetUrl(raw: string): string | null {
   return null;
 }
 
-export function getActiveInternalLinkRules(): InternalLinkRule[] {
-  const db = getDb();
-  return db
-    .prepare('SELECT * FROM internal_links WHERE is_active = 1 ORDER BY length(keyword) DESC, id ASC')
-    .all() as unknown as InternalLinkRule[];
+export async function getActiveInternalLinkRules(): Promise<InternalLinkRule[]> {
+  return queryAll<InternalLinkRule>(
+    'SELECT * FROM internal_links WHERE is_active = 1 ORDER BY length(keyword) DESC, id ASC',
+  );
 }
 
-export function getAllInternalLinkRules(): InternalLinkRule[] {
-  const db = getDb();
-  return db
-    .prepare('SELECT * FROM internal_links ORDER BY is_active DESC, keyword ASC')
-    .all() as unknown as InternalLinkRule[];
+export async function getAllInternalLinkRules(): Promise<InternalLinkRule[]> {
+  return queryAll<InternalLinkRule>(
+    'SELECT * FROM internal_links ORDER BY is_active DESC, keyword ASC',
+  );
 }
 
-/**
- * XSS-safe auto-internal-link injector.
- * Escapes HTML entities first, then replaces whole-word matches using placeholders
- * so rules never corrupt each other's generated <a> attributes.
- */
 export function renderTextWithInternalLinks(
   plainText: string,
   rules: InternalLinkRule[],

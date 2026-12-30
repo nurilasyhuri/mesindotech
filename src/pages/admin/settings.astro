@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { hashPassword, verifyCsrf, verifyPassword } from '../../lib/auth';
-import { getDb, getSettings, safeHexColor, saveSettings } from '../../lib/db';
+import { execute, getSettings, queryOne, safeHexColor, saveSettings } from '../../lib/db';
 
 const csrfToken = Astro.locals.csrfToken || '';
 const user = Astro.locals.user!;
@@ -18,8 +18,7 @@ if (Astro.request.method === 'POST') {
   if (action === 'password') {
     const oldPw = String(fd.get('current_password') || '');
     const newPw = String(fd.get('new_password') || '');
-    const db = getDb();
-    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string } | undefined;
+    const row = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [user.id]);
     if (!row || !verifyPassword(oldPw, row.password_hash)) {
       flashType = 'err';
       flashMsg = 'Password saat ini salah.';
@@ -27,12 +26,12 @@ if (Astro.request.method === 'POST') {
       flashType = 'err';
       flashMsg = 'Password baru minimal 10 karakter.';
     } else {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPw), user.id);
+      await execute('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPassword(newPw), user.id]);
       flashMsg = 'Password admin berhasil diperbarui.';
     }
   } else {
     const minTag = Math.max(1, Number.parseInt(String(fd.get('min_tag_index_count') || '2'), 10) || 2);
-    saveSettings({
+    await saveSettings({
       brand: String(fd.get('brand') || '').trim() || 'MESINDOTECH',
       tagline: String(fd.get('tagline') || '').trim(),
       hero_badge: String(fd.get('hero_badge') || '').trim(),
@@ -66,7 +65,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const settings = getSettings();
+const settings = await getSettings();
 ---
 
 <AdminLayout title="Pengaturan Situs">

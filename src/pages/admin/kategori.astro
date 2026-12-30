@@ -1,9 +1,8 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../lib/auth';
-import { getCategoriesWithCount, getDb, slugifyText } from '../../lib/db';
+import { execute, getCategoriesWithCount, slugifyText } from '../../lib/db';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -17,7 +16,7 @@ if (Astro.request.method === 'POST') {
   if (action === 'delete') {
     const id = Number.parseInt(String(fd.get('id') || ''), 10);
     if (id > 0) {
-      db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+      await execute('DELETE FROM categories WHERE id = $1', [id]);
       flashMsg = 'Kategori dihapus.';
     }
   } else if (action === 'create') {
@@ -30,12 +29,9 @@ if (Astro.request.method === 'POST') {
       flashMsg = 'Nama kategori wajib diisi.';
     } else {
       try {
-        db.prepare('INSERT INTO categories (slug, name, short_desc, intro, sort_order) VALUES (?, ?, ?, ?, ?)').run(
-          slug,
-          name,
-          shortDesc,
-          shortDesc,
-          sortOrder,
+        await execute(
+          'INSERT INTO categories (slug, name, short_desc, intro, sort_order) VALUES ($1, $2, $3, $4, $5)',
+          [slug, name, shortDesc, shortDesc, sortOrder],
         );
         flashMsg = `Kategori "${name}" ditambahkan.`;
       } catch {
@@ -46,7 +42,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const categories = getCategoriesWithCount(false);
+const categories = await getCategoriesWithCount(false);
 ---
 
 <AdminLayout title="Kelola Kategori">

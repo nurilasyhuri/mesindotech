@@ -5,13 +5,13 @@ import Pagination from '../../components/Pagination.astro';
 import { getCategoryBySlug, getSettings, listPublishedProducts } from '../../lib/db';
 
 const slug = Astro.params.slug || '';
-const category = getCategoryBySlug(slug);
+const category = await getCategoryBySlug(slug);
 if (!category) return new Response('Kategori tidak ditemukan', { status: 404 });
 
-const settings = getSettings();
+const settings = await getSettings();
 const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
-const result = listPublishedProducts({ page, perPage: 24, categorySlug: slug });
+const result = await listPublishedProducts({ page, perPage: 24, categorySlug: slug });
 const robots = result.total === 0 ? 'noindex,follow' : 'index,follow,max-image-preview:large';
 ---
 

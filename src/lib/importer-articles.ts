@@ -1,4 +1,4 @@
-import { getDb, slugifyText } from './db';
+import { queryAll, slugifyText, withTransaction } from './db';
 
 export interface ImportArticleItem {
   title: string;
@@ -97,13 +97,11 @@ export function parseArticleImport(rawText: string, format: 'json' | 'csv'): { i
   return { items };
 }
 
-export function validateArticleImport(items: ImportArticleItem[]): ParsedArticleRow[] {
-  const db = getDb();
-  const catMap = new Map<string, number>();
-  for (const c of db.prepare('SELECT id, slug FROM categories').all() as { id: number; slug: string }[]) {
-    catMap.set(c.slug, c.id);
-  }
-  const existingStmt = db.prepare('SELECT id FROM articles WHERE slug = ?');
+export async function validateArticleImport(items: ImportArticleItem[]): Promise<ParsedArticleRow[]> {
+  const catRows = await queryAll<{ id: number; slug: string }>('SELECT id, slug FROM categories');
+  const catMap = new Map(catRows.map((c) => [c.slug, Number(c.id)]));
+  const existingRows = await queryAll<{ slug: string }>('SELECT slug FROM articles');
+  const existingSet = new Set(existingRows.map((r) => r.slug));
 
   return items.slice(0, 200).map((raw, idx) => {
     const title = String(raw?.title || '').trim();
@@ -113,11 +111,10 @@ export function validateArticleImport(items: ImportArticleItem[]): ParsedArticle
     const catSlug = String(raw.category_slug || '').trim();
     const catId = catSlug ? (catMap.get(catSlug) ?? null) : null;
     if (catSlug && catId === null) return { index: idx + 1, ok: false, error: `Kategori "${catSlug}" tidak ditemukan.` };
-    const exists = Boolean(existingStmt.get(slug));
     return {
       index: idx + 1,
       ok: true,
-      exists,
+      exists: existingSet.has(slug),
       data: {
         slug,
         title,
@@ -136,49 +133,48 @@ export function validateArticleImport(items: ImportArticleItem[]): ParsedArticle
   });
 }
 
-export function commitArticleImport(
+export async function commitArticleImport(
   rows: ParsedArticleRow[],
   duplicateMode: 'skip' | 'update',
-): { inserted: number; updated: number; skipped: number; failed: number } {
-  const db = getDb();
+): Promise<{ inserted: number; updated: number; skipped: number; failed: number }> {
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
   let failed = 0;
-  const findStmt = db.prepare('SELECT id FROM articles WHERE slug = ?');
-  const insStmt = db.prepare(
-    `INSERT INTO articles (slug, title, excerpt, category_id, image, alt, read_time, sections_json, seo_title, seo_description, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
-  );
-  const updStmt = db.prepare(
-    `UPDATE articles SET title = ?, excerpt = ?, category_id = ?, image = ?, alt = ?, read_time = ?, sections_json = ?, seo_title = ?, seo_description = ?, status = ?, updated_at = date('now') WHERE id = ?`,
-  );
 
-  db.exec('BEGIN TRANSACTION');
-  try {
+  await withTransaction(async (tx) => {
     for (const r of rows) {
       if (!r.ok || !r.data) {
         failed++;
         continue;
       }
       const d = r.data;
-      const existing = findStmt.get(d.slug) as { id: number } | undefined;
+      const existing = await tx.queryOne<{ id: number }>('SELECT id FROM articles WHERE slug = $1', [d.slug]);
       if (existing) {
         if (duplicateMode === 'skip') {
           skipped++;
           continue;
         }
-        updStmt.run(d.title, d.excerpt, d.category_id, d.image, d.alt, d.read_time, JSON.stringify(d.sections), d.seo_title, d.seo_description, d.status, existing.id);
+        await tx.execute(
+          `UPDATE articles SET
+             title = $1, excerpt = $2, category_id = $3, image = $4, alt = $5, read_time = $6,
+             sections_json = $7, seo_title = $8, seo_description = $9, status = $10,
+             updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+           WHERE id = $11`,
+          [d.title, d.excerpt, d.category_id, d.image, d.alt, d.read_time, JSON.stringify(d.sections), d.seo_title, d.seo_description, d.status, existing.id],
+        );
         updated++;
       } else {
-        insStmt.run(d.slug, d.title, d.excerpt, d.category_id, d.image, d.alt, d.read_time, JSON.stringify(d.sections), d.seo_title, d.seo_description, d.status);
+        await tx.execute(
+          `INSERT INTO articles (
+             slug, title, excerpt, category_id, image, alt, read_time, sections_json,
+             seo_title, seo_description, status, created_at, updated_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))`,
+          [d.slug, d.title, d.excerpt, d.category_id, d.image, d.alt, d.read_time, JSON.stringify(d.sections), d.seo_title, d.seo_description, d.status],
+        );
         inserted++;
       }
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
   return { inserted, updated, skipped, failed };
 }

@@ -1,4 +1,4 @@
-import { getDb, slugifyText, syncProductTags, type FaqItem, type SpecItem } from './db';
+import { queryAll, slugifyText, syncProductTags, withTransaction, type FaqItem, type SpecItem } from './db';
 
 export interface ImportProductItem {
   title: string;
@@ -71,19 +71,13 @@ function parseCsvLine(line: string): string[] {
       if (ch === '"' && line[i + 1] === '"') {
         cur += '"';
         i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cur += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
+      } else if (ch === '"') inQuotes = false;
+      else cur += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ',') {
       out.push(cur.trim());
       cur = '';
-    } else {
-      cur += ch;
-    }
+    } else cur += ch;
   }
   out.push(cur.trim());
   return out;
@@ -103,7 +97,6 @@ export function parseImportPayload(rawText: string, format: 'json' | 'csv'): { i
     }
   }
 
-  // CSV format: header row required
   const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length < 2) return { items: [], error: 'CSV minimal berisi 1 baris header dan 1 baris data.' };
   const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
@@ -111,9 +104,7 @@ export function parseImportPayload(rawText: string, format: 'json' | 'csv'): { i
   for (let i = 1; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i]);
     const rec: Record<string, string> = {};
-    headers.forEach((h, idx) => {
-      rec[h] = cols[idx] ?? '';
-    });
+    headers.forEach((h, idx) => (rec[h] = cols[idx] ?? ''));
     const priceNum = rec.price_amount ? Number(rec.price_amount) : null;
     items.push({
       title: rec.title || '',
@@ -141,23 +132,17 @@ export function parseImportPayload(rawText: string, format: 'json' | 'csv'): { i
   return { items };
 }
 
-export function validateImportItems(items: ImportProductItem[]): ParsedImportRow[] {
-  const db = getDb();
-  const catMap = new Map<string, number>();
-  for (const c of db.prepare('SELECT id, slug FROM categories').all() as { id: number; slug: string }[]) {
-    catMap.set(c.slug, c.id);
-  }
-  const existingStmt = db.prepare('SELECT id FROM products WHERE slug = ?');
+export async function validateImportItems(items: ImportProductItem[]): Promise<ParsedImportRow[]> {
+  const catRows = await queryAll<{ id: number; slug: string }>('SELECT id, slug FROM categories');
+  const catMap = new Map(catRows.map((c) => [c.slug, Number(c.id)]));
+  const existingRows = await queryAll<{ slug: string }>('SELECT slug FROM products');
+  const existingSet = new Set(existingRows.map((r) => r.slug));
 
   return items.slice(0, 200).map((raw, idx) => {
     const title = String(raw?.title || '').trim();
-    if (title.length < 3) {
-      return { index: idx + 1, ok: false, error: 'Judul minimal 3 karakter.' };
-    }
+    if (title.length < 3) return { index: idx + 1, ok: false, error: 'Judul minimal 3 karakter.' };
     const slug = slugifyText(raw.slug || title);
-    if (!slug) {
-      return { index: idx + 1, ok: false, error: 'Slug tidak valid.' };
-    }
+    if (!slug) return { index: idx + 1, ok: false, error: 'Slug tidak valid.' };
     const categorySlug = String(raw.category_slug || '').trim();
     const categoryId = categorySlug ? (catMap.get(categorySlug) ?? null) : null;
     if (categorySlug && categoryId === null) {
@@ -168,14 +153,13 @@ export function validateImportItems(items: ImportProductItem[]): ParsedImportRow
         ? Math.round(raw.price_amount)
         : null;
     const priceMode: 'consult' | 'fixed' = raw.price_mode === 'fixed' && priceAmount ? 'fixed' : 'consult';
-    const location = String(raw.location || 'Malang & Jawa Timur').trim();
-    const regionKey = slugifyText(raw.region_key || location.split(',')[0] || 'malang') || 'malang';
-    const exists = Boolean(existingStmt.get(slug));
+    const location = String(raw.location || 'Layanan Industri Nasional').trim();
+    const regionKey = slugifyText(raw.region_key || location.split(',')[0] || 'nasional') || 'nasional';
 
     return {
       index: idx + 1,
       ok: true,
-      exists,
+      exists: existingSet.has(slug),
       data: {
         slug,
         title,
@@ -185,10 +169,10 @@ export function validateImportItems(items: ImportProductItem[]): ParsedImportRow
         region_key: regionKey,
         unit: String(raw.unit || 'Unit').trim(),
         min_order: String(raw.min_order || 'Sesuai proyek').trim(),
-        availability: String(raw.availability || 'Konfirmasi stok').trim(),
+        availability: String(raw.availability || 'Konfirmasi via RFQ').trim(),
         price_mode: priceMode,
         price_amount: priceAmount,
-        price_label: String(raw.price_label || 'Hubungi untuk harga').trim(),
+        price_label: String(raw.price_label || 'Minta Penawaran').trim(),
         image: String(raw.image || '/images/hero-industrial.webp').trim(),
         image_fit: raw.image_fit === 'contain' ? 'contain' : 'cover',
         alt: String(raw.alt || title).trim(),
@@ -211,111 +195,69 @@ export function validateImportItems(items: ImportProductItem[]): ParsedImportRow
   });
 }
 
-export function commitImportRows(
+export async function commitImportRows(
   rows: ParsedImportRow[],
   duplicateMode: 'skip' | 'update',
-): { inserted: number; updated: number; skipped: number; failed: number } {
-  const db = getDb();
+): Promise<{ inserted: number; updated: number; skipped: number; failed: number }> {
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
   let failed = 0;
+  const tagSyncQueue: { id: number; tags: string[] }[] = [];
 
-  const findStmt = db.prepare('SELECT id FROM products WHERE slug = ?');
-  const insertStmt = db.prepare(
-    `INSERT INTO products (
-       slug, title, category_id, location, region_key, unit, min_order, availability,
-       price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
-       specs_json, checklist_json, faq_json, wa_message, seo_title, seo_description, status,
-       created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
-  );
-  const updateStmt = db.prepare(
-    `UPDATE products SET
-       title = ?, category_id = ?, location = ?, region_key = ?, unit = ?, min_order = ?, availability = ?,
-       price_mode = ?, price_amount = ?, price_label = ?, image = ?, image_fit = ?, alt = ?, summary = ?, body_intro = ?,
-       specs_json = ?, checklist_json = ?, faq_json = ?, wa_message = ?, seo_title = ?, seo_description = ?, status = ?,
-       updated_at = date('now')
-     WHERE id = ?`,
-  );
-
-  db.exec('BEGIN TRANSACTION');
-  try {
+  await withTransaction(async (tx) => {
     for (const r of rows) {
       if (!r.ok || !r.data) {
         failed++;
         continue;
       }
       const d = r.data;
-      const existing = findStmt.get(d.slug) as { id: number } | undefined;
+      const existing = await tx.queryOne<{ id: number }>('SELECT id FROM products WHERE slug = $1', [d.slug]);
       if (existing) {
         if (duplicateMode === 'skip') {
           skipped++;
           continue;
         }
-        updateStmt.run(
-          d.title,
-          d.category_id,
-          d.location,
-          d.region_key,
-          d.unit,
-          d.min_order,
-          d.availability,
-          d.price_mode,
-          d.price_amount,
-          d.price_label,
-          d.image,
-          d.image_fit,
-          d.alt,
-          d.summary,
-          d.body_intro,
-          JSON.stringify(d.specs),
-          JSON.stringify(d.checklist),
-          JSON.stringify(d.faq),
-          d.wa_message,
-          d.seo_title,
-          d.seo_description,
-          d.status,
-          existing.id,
+        await tx.execute(
+          `UPDATE products SET
+             title = $1, category_id = $2, location = $3, region_key = $4, unit = $5, min_order = $6, availability = $7,
+             price_mode = $8, price_amount = $9, price_label = $10, image = $11, image_fit = $12, alt = $13, summary = $14, body_intro = $15,
+             specs_json = $16, checklist_json = $17, faq_json = $18, wa_message = $19, seo_title = $20, seo_description = $21, status = $22,
+             updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+           WHERE id = $23`,
+          [
+            d.title, d.category_id, d.location, d.region_key, d.unit, d.min_order, d.availability,
+            d.price_mode, d.price_amount, d.price_label, d.image, d.image_fit, d.alt, d.summary, d.body_intro,
+            JSON.stringify(d.specs), JSON.stringify(d.checklist), JSON.stringify(d.faq),
+            d.wa_message, d.seo_title, d.seo_description, d.status, existing.id,
+          ],
         );
-        if (d.tags.length > 0) syncProductTags(existing.id, d.tags);
+        if (d.tags.length > 0) tagSyncQueue.push({ id: Number(existing.id), tags: d.tags });
         updated++;
       } else {
-        const info = insertStmt.run(
-          d.slug,
-          d.title,
-          d.category_id,
-          d.location,
-          d.region_key,
-          d.unit,
-          d.min_order,
-          d.availability,
-          d.price_mode,
-          d.price_amount,
-          d.price_label,
-          d.image,
-          d.image_fit,
-          d.alt,
-          d.summary,
-          d.body_intro,
-          JSON.stringify(d.specs),
-          JSON.stringify(d.checklist),
-          JSON.stringify(d.faq),
-          d.wa_message,
-          d.seo_title,
-          d.seo_description,
-          d.status,
+        const created = await tx.queryOne<{ id: number }>(
+          `INSERT INTO products (
+             slug, title, category_id, location, region_key, unit, min_order, availability,
+             price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+             specs_json, checklist_json, faq_json, wa_message, seo_title, seo_description, status,
+             created_at, updated_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+           RETURNING id`,
+          [
+            d.slug, d.title, d.category_id, d.location, d.region_key, d.unit, d.min_order, d.availability,
+            d.price_mode, d.price_amount, d.price_label, d.image, d.image_fit, d.alt, d.summary, d.body_intro,
+            JSON.stringify(d.specs), JSON.stringify(d.checklist), JSON.stringify(d.faq),
+            d.wa_message, d.seo_title, d.seo_description, d.status,
+          ],
         );
-        const newId = Number(info.lastInsertRowid);
-        if (d.tags.length > 0) syncProductTags(newId, d.tags);
+        if (created && d.tags.length > 0) tagSyncQueue.push({ id: Number(created.id), tags: d.tags });
         inserted++;
       }
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 
+  for (const item of tagSyncQueue) {
+    await syncProductTags(item.id, item.tags);
+  }
   return { inserted, updated, skipped, failed };
 }

@@ -2,10 +2,10 @@
 import PublicLayout from '../layouts/PublicLayout.astro';
 import { getSettings, listPublishedArticles, listPublishedProducts } from '../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 const query = (Astro.url.searchParams.get('q') || '').trim();
-const products = query ? listPublishedProducts({ query, perPage: 24 }).items : [];
-const articles = query ? listPublishedArticles({ query, perPage: 12 }).items : [];
+const products = query ? (await listPublishedProducts({ query, perPage: 24 })).items : [];
+const articles = query ? (await listPublishedArticles({ query, perPage: 12 })).items : [];
 const total = products.length + articles.length;
 const title = query ? `Pencarian: ${query} — ${settings.brand}` : `Pencarian — ${settings.brand}`;
 ---

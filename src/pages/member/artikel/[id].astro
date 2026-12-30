@@ -2,22 +2,21 @@
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { estimateReadTime, plainTextToSections, sectionsToPlainText } from '../../../lib/article-format';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, type ArticleRow, type CategoryRow } from '../../../lib/db';
+import { execute, queryAll, queryOne, type ArticleRow, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Draft artikel disimpan dan menunggu review admin.' : '';
 let flashType: 'ok' | 'err' = 'ok';
 
-// Ownership check BEFORE any read/write
-const existing = db
-  .prepare('SELECT * FROM articles WHERE id = ? AND owner_id = ?')
-  .get(id, member.id) as unknown as ArticleRow | undefined;
+const existing = await queryOne<ArticleRow>(
+  'SELECT * FROM articles WHERE id = $1 AND owner_id = $2',
+  [id, member.id],
+);
 if (!existing) {
   return new Response('Artikel tidak ditemukan atau bukan milik akun Anda.', { status: 404 });
 }
@@ -28,7 +27,7 @@ if (Astro.request.method === 'POST') {
     return new Response('Invalid CSRF token', { status: 403 });
   }
   if (fd.get('action') === 'delete') {
-    db.prepare('DELETE FROM articles WHERE id = ? AND owner_id = ?').run(id, member.id);
+    await execute('DELETE FROM articles WHERE id = $1 AND owner_id = $2', [id, member.id]);
     return Astro.redirect('/member/artikel', 302);
   }
 
@@ -61,19 +60,20 @@ if (Astro.request.method === 'POST') {
       flashMsg = 'Isi artikel tidak boleh kosong.';
     } else {
       // Contributor edits always reset status to 'draft' so admin re-reviews before publishing
-      db.prepare(
+      await execute(
         `UPDATE articles SET
-          title = ?, category_id = ?, excerpt = ?, image = ?, alt = ?, read_time = ?,
-          sections_json = ?, seo_title = ?, seo_description = ?, status = 'draft', updated_at = date('now')
-         WHERE id = ? AND owner_id = ?`,
-      ).run(title, categoryId, excerpt, imageUrl, alt, estimateReadTime(body), JSON.stringify(sections), seoTitle, seoDescription, id, member.id);
+          title = $1, category_id = $2, excerpt = $3, image = $4, alt = $5, read_time = $6,
+          sections_json = $7, seo_title = $8, seo_description = $9, status = 'draft', updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+         WHERE id = $10 AND owner_id = $11`,
+        [title, categoryId, excerpt, imageUrl, alt, estimateReadTime(body), JSON.stringify(sections), seoTitle, seoDescription, id, member.id],
+      );
       flashMsg = 'Perubahan artikel disimpan dan masuk antrean review admin (draft).';
     }
   }
 }
 
-const article = db.prepare('SELECT * FROM articles WHERE id = ? AND owner_id = ?').get(id, member.id) as unknown as ArticleRow;
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const article = (await queryOne<ArticleRow>('SELECT * FROM articles WHERE id = $1 AND owner_id = $2', [id, member.id]))!;
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 const plainBody = sectionsToPlainText(article.sections_json);
 ---
 

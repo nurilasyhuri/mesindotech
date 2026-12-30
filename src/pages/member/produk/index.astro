@@ -1,9 +1,8 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { displayPrice, getDb, safeImageUrl, type ProductRow } from '../../../lib/db';
+import { displayPrice, execute, queryAll, safeImageUrl, type ProductRow } from '../../../lib/db';
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
 let flashMsg = '';
@@ -15,21 +14,19 @@ if (Astro.request.method === 'POST') {
   }
   const id = Number.parseInt(String(fd.get('id') || ''), 10);
   if (fd.get('action') === 'delete' && id > 0) {
-    // Strictly scoped to owner_id
-    const res = db.prepare('DELETE FROM products WHERE id = ? AND owner_id = ?').run(id, member.id);
-    flashMsg = res.changes > 0 ? 'Listing Anda dihapus.' : 'Listing tidak ditemukan atau bukan milik Anda.';
+    const res = await execute('DELETE FROM products WHERE id = $1 AND owner_id = $2', [id, member.id]);
+    flashMsg = res.rowCount > 0 ? 'Listing Anda dihapus.' : 'Listing tidak ditemukan atau bukan milik Anda.';
   }
 }
 
-const products = db
-  .prepare(
-    `SELECT p.*, c.name AS category_name
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.owner_id = ?
-     ORDER BY p.updated_at DESC, p.id DESC`,
-  )
-  .all(member.id) as unknown as ProductRow[];
+const products = await queryAll<ProductRow>(
+  `SELECT p.*, c.name AS category_name
+   FROM products p
+   LEFT JOIN categories c ON c.id = p.category_id
+   WHERE p.owner_id = $1
+   ORDER BY p.updated_at DESC, p.id DESC`,
+  [member.id],
+);
 ---
 
 <MemberLayout title="Produk / Jasa Saya">

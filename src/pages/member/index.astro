@@ -1,40 +1,37 @@
 ---
 import MemberLayout from '../../layouts/MemberLayout.astro';
-import { getDb, type ArticleRow, type ProductRow } from '../../lib/db';
+import { queryAll, queryOne, type ArticleRow, type ProductRow } from '../../lib/db';
 
 const member = Astro.locals.memberUser!;
-const db = getDb();
 
-const myArticlesCount = (
-  db.prepare('SELECT COUNT(*) AS c FROM articles WHERE owner_id = ?').get(member.id) as { c: number }
-).c;
-const myArticlesPublished = (
-  db.prepare("SELECT COUNT(*) AS c FROM articles WHERE owner_id = ? AND status = 'published'").get(member.id) as { c: number }
-).c;
-const myProductsCount = (
-  db.prepare('SELECT COUNT(*) AS c FROM products WHERE owner_id = ?').get(member.id) as { c: number }
-).c;
-const myProductsPublished = (
-  db.prepare("SELECT COUNT(*) AS c FROM products WHERE owner_id = ? AND status = 'published'").get(member.id) as { c: number }
-).c;
+const myArticlesCount = Number(
+  (await queryOne<{ c: number }>('SELECT COUNT(*)::int AS c FROM articles WHERE owner_id = $1', [member.id]))?.c || 0,
+);
+const myArticlesPublished = Number(
+  (await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM articles WHERE owner_id = $1 AND status = 'published'", [member.id]))?.c || 0,
+);
+const myProductsCount = Number(
+  (await queryOne<{ c: number }>('SELECT COUNT(*)::int AS c FROM products WHERE owner_id = $1', [member.id]))?.c || 0,
+);
+const myProductsPublished = Number(
+  (await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM products WHERE owner_id = $1 AND status = 'published'", [member.id]))?.c || 0,
+);
 const myRevisionCount =
-  (
-    db
-      .prepare("SELECT COUNT(*) AS c FROM articles WHERE owner_id = ? AND status = 'draft' AND trim(review_note) != ''")
-      .get(member.id) as { c: number }
-  ).c +
-  (
-    db
-      .prepare("SELECT COUNT(*) AS c FROM products WHERE owner_id = ? AND status = 'draft' AND trim(review_note) != ''")
-      .get(member.id) as { c: number }
-  ).c;
+  Number(
+    (await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM articles WHERE owner_id = $1 AND status = 'draft' AND trim(review_note) != ''", [member.id]))?.c || 0,
+  ) +
+  Number(
+    (await queryOne<{ c: number }>("SELECT COUNT(*)::int AS c FROM products WHERE owner_id = $1 AND status = 'draft' AND trim(review_note) != ''", [member.id]))?.c || 0,
+  );
 
-const recentArticles = db
-  .prepare('SELECT id, title, slug, status, review_note, updated_at FROM articles WHERE owner_id = ? ORDER BY id DESC LIMIT 5')
-  .all(member.id) as unknown as ArticleRow[];
-const recentProducts = db
-  .prepare('SELECT id, title, slug, status, review_note, updated_at FROM products WHERE owner_id = ? ORDER BY id DESC LIMIT 5')
-  .all(member.id) as unknown as ProductRow[];
+const recentArticles = await queryAll<ArticleRow>(
+  'SELECT id, title, slug, status, review_note, updated_at FROM articles WHERE owner_id = $1 ORDER BY id DESC LIMIT 5',
+  [member.id],
+);
+const recentProducts = await queryAll<ProductRow>(
+  'SELECT id, title, slug, status, review_note, updated_at FROM products WHERE owner_id = $1 ORDER BY id DESC LIMIT 5',
+  [member.id],
+);
 ---
 
 <MemberLayout title="Dashboard Kontributor">

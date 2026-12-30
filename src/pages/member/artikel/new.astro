@@ -2,13 +2,12 @@
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { estimateReadTime, plainTextToSections } from '../../../lib/article-format';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, slugifyText, type CategoryRow } from '../../../lib/db';
+import { queryAll, queryOne, slugifyText, type CategoryRow } from '../../../lib/db';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
-const db = getDb();
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let errorMsg = '';
 let vals = { title: '', excerpt: '', body: '', alt: '', seo_title: '', seo_description: '', category_id: '' };
 
@@ -47,14 +46,13 @@ if (Astro.request.method === 'POST') {
       errorMsg = 'Isi artikel tidak boleh kosong.';
     } else {
       // Security invariant: contributor articles are ALWAYS forced to 'draft' and owned by member.id
-      const info = db
-        .prepare(
-          `INSERT INTO articles (
-            slug, title, excerpt, category_id, image, alt, read_time, sections_json,
-            seo_title, seo_description, status, owner_id, review_note, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, '', date('now'), date('now'))`,
-        )
-        .run(
+      const created = await queryOne<{ id: number }>(
+        `INSERT INTO articles (
+          slug, title, excerpt, category_id, image, alt, read_time, sections_json,
+          seo_title, seo_description, status, owner_id, review_note, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'draft',$11,'',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+        RETURNING id`,
+        [
           slug,
           vals.title,
           vals.excerpt,
@@ -66,8 +64,9 @@ if (Astro.request.method === 'POST') {
           vals.seo_title,
           vals.seo_description,
           member.id,
-        );
-      return Astro.redirect(`/member/artikel/${Number(info.lastInsertRowid)}?saved=1`, 302);
+        ],
+      );
+      return Astro.redirect(`/member/artikel/${Number(created!.id)}?saved=1`, 302);
     }
   }
 }

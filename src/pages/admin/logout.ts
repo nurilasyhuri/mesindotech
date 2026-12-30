@@ -7,7 +7,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
   if (!verifyCsrf(csrf, locals.csrfToken)) {
     return new Response('Invalid CSRF token', { status: 403 });
   }
-  destroySession(locals.sessionTokenHash);
+  await destroySession(locals.sessionTokenHash);
   clearSessionCookie(cookies);
   return redirect('/admin/login', 302);
 };

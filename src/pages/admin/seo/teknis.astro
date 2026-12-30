@@ -4,8 +4,8 @@ import { getSettings } from '../../../lib/db';
 import { absUrl } from '../../../lib/seo';
 import { auditTechnical } from '../../../lib/seo-audit';
 
-const settings = getSettings();
-const audit = auditTechnical();
+const settings = await getSettings();
+const audit = await auditTechnical();
 const robotsPreview = `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /cari\nSitemap: ${absUrl(settings, '/sitemap.xml')}`;
 ---
 

@@ -1,16 +1,15 @@
 import type { APIRoute } from 'astro';
-import { getDb, getSettings } from '../lib/db';
+import { getSettings, queryOne } from '../lib/db';
 import { absUrl, xmlEscape } from '../lib/seo';
 
-export const GET: APIRoute = () => {
-  const settings = getSettings();
-  const db = getDb();
-  const artCount = (db.prepare("SELECT COUNT(*) AS cnt FROM articles WHERE status = 'published'").get() as { cnt: number }).cnt;
+export const GET: APIRoute = async () => {
+  const settings = await getSettings();
+  const row = await queryOne<{ cnt: number }>("SELECT COUNT(*)::int AS cnt FROM articles WHERE status = 'published'");
   const sitemaps = [
     absUrl(settings, '/sitemap-pages.xml'),
     absUrl(settings, '/sitemap-produk-1.xml'),
   ];
-  if (artCount > 0) {
+  if (Number(row?.cnt || 0) > 0) {
     sitemaps.push(absUrl(settings, '/sitemap-artikel-1.xml'));
   }
 

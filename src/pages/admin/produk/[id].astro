@@ -2,10 +2,12 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
 import {
-  getDb,
+  execute,
   getProductTags,
   getSettings,
   parseJsonArray,
+  queryAll,
+  queryOne,
   slugifyText,
   syncProductTags,
   type CategoryRow,
@@ -19,8 +21,7 @@ import { saveValidatedImageUpload } from '../../../lib/uploads';
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid product ID', { status: 400 });
 
-const db = getDb();
-const settings = getSettings();
+const settings = await getSettings();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Produk berhasil disimpan.' : '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -32,7 +33,7 @@ if (Astro.request.method === 'POST') {
   }
   const action = String(fd.get('action') || 'save');
   if (action === 'delete') {
-    db.prepare('DELETE FROM products WHERE id = ?').run(id);
+    await execute('DELETE FROM products WHERE id = $1', [id]);
     return Astro.redirect('/admin/produk', 302);
   }
 
@@ -106,25 +107,26 @@ if (Astro.request.method === 'POST') {
       flashMsg = 'Judul minimal 3 karakter.';
     } else {
       try {
-        db.prepare(
+        await execute(
           `UPDATE products SET
-            slug = ?, title = ?, category_id = ?, location = ?, region_key = ?, unit = ?, min_order = ?, availability = ?,
-            price_mode = ?, price_amount = ?, price_label = ?, image = ?, image_fit = ?, alt = ?, summary = ?, body_intro = ?,
-            specs_json = ?, checklist_json = ?, faq_json = ?, internal_note = ?, review_note = ?, wa_message = ?, seo_title = ?, seo_description = ?,
-            status = ?, updated_at = date('now')
-           WHERE id = ?`,
-        ).run(
-          slug, title, categoryId, location, regionKey, unit, minOrder, availability,
-          priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult', priceAmount, priceLabel,
-          imageUrl, imageFit, alt, summary, bodyIntro,
-          JSON.stringify(specs), JSON.stringify(checklist), JSON.stringify(faq),
-          internalNote, reviewNote, waMessage, seoTitle, seoDescription, status, id,
+            slug = $1, title = $2, category_id = $3, location = $4, region_key = $5, unit = $6, min_order = $7, availability = $8,
+            price_mode = $9, price_amount = $10, price_label = $11, image = $12, image_fit = $13, alt = $14, summary = $15, body_intro = $16,
+            specs_json = $17, checklist_json = $18, faq_json = $19, internal_note = $20, review_note = $21, wa_message = $22, seo_title = $23, seo_description = $24,
+            status = $25, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+           WHERE id = $26`,
+          [
+            slug, title, categoryId, location, regionKey, unit, minOrder, availability,
+            priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult', priceAmount, priceLabel,
+            imageUrl, imageFit, alt, summary, bodyIntro,
+            JSON.stringify(specs), JSON.stringify(checklist), JSON.stringify(faq),
+            internalNote, reviewNote, waMessage, seoTitle, seoDescription, status, id,
+          ],
         );
-        syncProductTags(id, tagsRaw.split(','));
+        await syncProductTags(id, tagsRaw.split(','));
         flashMsg = 'Perubahan berhasil disimpan.';
       } catch (e) {
         flashType = 'err';
-        flashMsg = e instanceof Error && e.message.includes('UNIQUE')
+        flashMsg = e instanceof Error && (e.message.includes('UNIQUE') || e.message.includes('unique'))
           ? `Slug "${slug}" sudah dipakai produk lain.`
           : 'Gagal memperbarui produk.';
       }
@@ -132,18 +134,17 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const product = db
-  .prepare(
-    `SELECT p.*, u.name AS owner_name, u.email AS owner_email
-     FROM products p
-     LEFT JOIN users u ON u.id = p.owner_id
-     WHERE p.id = ?`,
-  )
-  .get(id) as unknown as (ProductRow & { owner_name?: string | null; owner_email?: string | null }) | undefined;
+const product = await queryOne<ProductRow & { owner_name?: string | null; owner_email?: string | null }>(
+  `SELECT p.*, u.name AS owner_name, u.email AS owner_email
+   FROM products p
+   LEFT JOIN users u ON u.id = p.owner_id
+   WHERE p.id = $1`,
+  [id],
+);
 if (!product) return new Response('Produk tidak ditemukan', { status: 404 });
 
-const categories = db.prepare('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
-const tags = getProductTags(product.id);
+const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC');
+const tags = await getProductTags(product.id);
 const specsLines = parseJsonArray<SpecItem>(product.specs_json).map((s) => `${s.label}: ${s.value}`).join('\n');
 const checklistLines = parseJsonArray<string>(product.checklist_json).join('\n');
 const faqLines = parseJsonArray<FaqItem>(product.faq_json).map((f) => `${f.q} | ${f.a}`).join('\n');

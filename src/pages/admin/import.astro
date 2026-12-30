@@ -37,9 +37,9 @@ if (Astro.request.method === 'POST') {
     if (parsed.error) {
       errorMsg = parsed.error;
     } else {
-      const validated = validateImportItems(parsed.items);
+      const validated = await validateImportItems(parsed.items);
       if (mode === 'commit') {
-        commitResult = commitImportRows(validated, duplicateMode);
+        commitResult = await commitImportRows(validated, duplicateMode);
         previewRows = null;
         rawText = '';
       } else {

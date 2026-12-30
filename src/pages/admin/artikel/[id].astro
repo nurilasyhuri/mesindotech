@@ -1,12 +1,11 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, slugifyText, type ArticleRow, type CategoryRow } from '../../../lib/db';
+import { execute, queryAll, queryOne, slugifyText, type ArticleRow, type CategoryRow } from '../../../lib/db';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Artikel berhasil disimpan.' : '';
 let flashType: 'ok' | 'err' = 'ok';
@@ -33,9 +32,10 @@ if (Astro.request.method === 'POST') {
   try {
     const parsed = JSON.parse(sectionsRaw);
     if (!Array.isArray(parsed)) throw new Error('must be array');
-    db.prepare(
-      `UPDATE articles SET slug = ?, title = ?, excerpt = ?, category_id = ?, image = ?, alt = ?, read_time = ?, sections_json = ?, seo_title = ?, seo_description = ?, review_note = ?, status = ?, updated_at = date('now') WHERE id = ?`,
-    ).run(slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsed), seoTitle, seoDescription, reviewNote, status, id);
+    await execute(
+      `UPDATE articles SET slug = $1, title = $2, excerpt = $3, category_id = $4, image = $5, alt = $6, read_time = $7, sections_json = $8, seo_title = $9, seo_description = $10, review_note = $11, status = $12, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE id = $13`,
+      [slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsed), seoTitle, seoDescription, reviewNote, status, id],
+    );
     flashMsg = 'Perubahan artikel disimpan.';
   } catch {
     flashType = 'err';
@@ -43,16 +43,15 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const article = db
-  .prepare(
-    `SELECT a.*, u.name AS owner_name, u.email AS owner_email
-     FROM articles a
-     LEFT JOIN users u ON u.id = a.owner_id
-     WHERE a.id = ?`,
-  )
-  .get(id) as unknown as (ArticleRow & { owner_name?: string | null; owner_email?: string | null }) | undefined;
+const article = await queryOne<ArticleRow & { owner_name?: string | null; owner_email?: string | null }>(
+  `SELECT a.*, u.name AS owner_name, u.email AS owner_email
+   FROM articles a
+   LEFT JOIN users u ON u.id = a.owner_id
+   WHERE a.id = $1`,
+  [id],
+);
 if (!article) return new Response('Artikel tidak ditemukan', { status: 404 });
-const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
 let formattedJson = article.sections_json;
 try {
   formattedJson = JSON.stringify(JSON.parse(article.sections_json), null, 2);

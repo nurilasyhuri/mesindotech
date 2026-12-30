@@ -11,14 +11,14 @@ interface ArticleSection {
 }
 
 const slug = Astro.params.slug || '';
-const article = getPublishedArticleBySlug(slug);
+const article = await getPublishedArticleBySlug(slug);
 if (!article) return new Response('Artikel tidak ditemukan', { status: 404 });
 
-const settings = getSettings();
+const settings = await getSettings();
 const sections = parseJsonArray<ArticleSection>(article.sections_json);
 const path = `/artikel/${article.slug}`;
 const jsonLd = buildArticleJsonLd(article, settings, absUrl(settings, path));
-const linkRules = getActiveInternalLinkRules();
+const linkRules = await getActiveInternalLinkRules();
 ---
 
 <PublicLayout

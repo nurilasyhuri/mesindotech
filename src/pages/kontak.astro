@@ -1,9 +1,9 @@
 ---
 import PublicLayout from '../layouts/PublicLayout.astro';
-import { buildWaUrl, getDb, getSettings } from '../lib/db';
+import { buildWaUrl, execute, getSettings } from '../lib/db';
 import { absUrl, baseGraph } from '../lib/seo';
 
-const settings = getSettings();
+const settings = await getSettings();
 let successMsg = '';
 let errorMsg = '';
 let formState = {
@@ -37,11 +37,11 @@ if (Astro.request.method === 'POST') {
     } else if (formState.message.length < 10) {
       errorMsg = 'Mohon jelaskan kebutuhan Anda (minimal 10 karakter).';
     } else {
-      const db = getDb();
-      db.prepare(
+      await execute(
         `INSERT INTO inquiries (name, phone, city, subject, message, product_slug, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'new')`,
-      ).run(formState.name, formState.phone, formState.city, formState.subject, formState.message, formState.product_slug);
+         VALUES ($1, $2, $3, $4, $5, $6, 'new')`,
+        [formState.name, formState.phone, formState.city, formState.subject, formState.message, formState.product_slug],
+      );
       successMsg = 'Permintaan konsultasi berhasil dikirim. Tim akan menindaklanjuti melalui nomor yang Anda cantumkan.';
       formState = { name: '', phone: '', city: '', subject: '', message: '', product_slug: '' };
     }

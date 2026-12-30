@@ -2,9 +2,9 @@
 import { Font } from 'astro:assets';
 import '../../styles/admin.css';
 import { hashPassword, isRateLimited, recordFailedLogin } from '../../lib/auth';
-import { getDb, getSettings } from '../../lib/db';
+import { execute, getSettings, queryOne } from '../../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 const registrationOpen = settings.allow_member_register === '1';
 
 let errorMsg = '';
@@ -18,12 +18,12 @@ if (Astro.request.method === 'POST') {
   const fd = await Astro.request.formData();
   const clientIp = Astro.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   const rateKey = `register:${clientIp}`;
-  if (isRateLimited(rateKey)) {
+  if (await isRateLimited(rateKey)) {
     errorMsg = 'Terlalu banyak percobaan pendaftaran. Coba lagi dalam 15 menit.';
   } else if (String(fd.get('website_hp') || '').trim() !== '') {
     successMsg = 'Pendaftaran diterima.';
   } else {
-    recordFailedLogin(rateKey);
+    await recordFailedLogin(rateKey);
     vals = {
       name: String(fd.get('name') || '').trim().slice(0, 100),
       company: String(fd.get('company') || '').trim().slice(0, 120),
@@ -35,15 +35,15 @@ if (Astro.request.method === 'POST') {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) errorMsg = 'Format email tidak valid.';
     else if (pw.length < 10) errorMsg = 'Password minimal 10 karakter.';
     else {
-      const db = getDb();
-      const exists = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(vals.email);
+      const exists = await queryOne('SELECT id FROM users WHERE lower(email) = lower($1)', [vals.email]);
       if (exists) {
         errorMsg = 'Email tersebut sudah terdaftar.';
       } else {
-        db.prepare(
+        await execute(
           `INSERT INTO users (email, name, password_hash, role, status, company, phone)
-           VALUES (?, ?, ?, 'member', 'pending', ?, ?)`,
-        ).run(vals.email, vals.name, hashPassword(pw), vals.company, vals.phone);
+           VALUES ($1, $2, $3, 'member', 'pending', $4, $5)`,
+          [vals.email, vals.name, hashPassword(pw), vals.company, vals.phone],
+        );
         successMsg = 'Pendaftaran berhasil! Akun Anda berstatus pending dan menunggu persetujuan admin sebelum dapat login.';
         vals = { name: '', company: '', phone: '', email: '' };
       }

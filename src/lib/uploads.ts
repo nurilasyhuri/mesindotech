@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
+import { put } from '@vercel/blob';
 
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024; // 3 MB
 
@@ -12,11 +13,9 @@ export function getUploadsDir(): string {
 
 function detectImageType(buf: Uint8Array): { ext: string; mime: string } | null {
   if (buf.length < 12) return null;
-  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return { ext: 'jpg', mime: 'image/jpeg' };
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buf[0] === 0x89 &&
     buf[1] === 0x50 &&
@@ -29,7 +28,6 @@ function detectImageType(buf: Uint8Array): { ext: string; mime: string } | null 
   ) {
     return { ext: 'png', mime: 'image/png' };
   }
-  // WebP: RIFF....WEBP
   if (
     buf[0] === 0x52 &&
     buf[1] === 0x49 &&
@@ -56,6 +54,23 @@ export async function saveValidatedImageUpload(file: File): Promise<{ ok: true; 
   }
 
   const filename = `${randomUUID()}.${detected.ext}`;
+
+  // Use Vercel Blob when configured (serverless/production)
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const blob = await put(`uploads/${filename}`, Buffer.from(bytes), {
+      access: 'public',
+      contentType: detected.mime,
+      addRandomSuffix: false,
+    });
+    return { ok: true, url: blob.url };
+  }
+
+  // Fail closed on Vercel if Blob token is missing (never lose uploads to ephemeral /tmp)
+  if (process.env.VERCEL === '1') {
+    return { ok: false, error: 'Upload gambar belum dikonfigurasi: tambahkan Vercel Blob (BLOB_READ_WRITE_TOKEN) di Storage.' };
+  }
+
+  // Local development disk fallback
   const fullPath = join(getUploadsDir(), filename);
   writeFileSync(fullPath, bytes);
   return { ok: true, url: `/uploads/${filename}` };

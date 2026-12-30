@@ -1,7 +1,7 @@
 ---
 import { getSettings } from '../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 const ga4 = /^G-[A-Z0-9]{6,16}$/i.test(settings.ga4_id.trim()) ? settings.ga4_id.trim() : '';
 const metaPixel = /^\d{10,20}$/.test(settings.meta_pixel_id.trim()) ? settings.meta_pixel_id.trim() : '';
 ---

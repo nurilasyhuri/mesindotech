@@ -2,7 +2,7 @@
 import MemberLayout from '../../layouts/MemberLayout.astro';
 import { getSettings } from '../../lib/db';
 
-const settings = getSettings();
+const settings = await getSettings();
 ---
 
 <MemberLayout title="Panduan Menulis & SEO">

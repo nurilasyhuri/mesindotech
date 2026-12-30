@@ -2,10 +2,10 @@ import type { APIRoute } from 'astro';
 import { getCategoriesWithCount, getSettings, getTagsWithCount, isTagIndexable } from '../lib/db';
 import { absUrl, xmlEscape } from '../lib/seo';
 
-export const GET: APIRoute = () => {
-  const settings = getSettings();
-  const categories = getCategoriesWithCount(true).filter((c) => (c.product_count ?? 0) > 0);
-  const indexableTags = getTagsWithCount(true).filter((t) => isTagIndexable(t, settings));
+export const GET: APIRoute = async () => {
+  const settings = await getSettings();
+  const categories = (await getCategoriesWithCount(true)).filter((c) => Number(c.product_count ?? 0) > 0);
+  const indexableTags = (await getTagsWithCount(true)).filter((t) => isTagIndexable(t, settings));
 
   const urls = [
     '/',

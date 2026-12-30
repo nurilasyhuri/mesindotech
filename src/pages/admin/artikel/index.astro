@@ -1,9 +1,8 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { getDb, type ArticleRow } from '../../../lib/db';
+import { execute, queryAll, queryOne, type ArticleRow } from '../../../lib/db';
 
-const db = getDb();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 
@@ -15,26 +14,24 @@ if (Astro.request.method === 'POST') {
   const id = Number.parseInt(String(fd.get('id') || ''), 10);
   const action = String(fd.get('action') || '');
   if (id > 0 && action === 'delete') {
-    db.prepare('DELETE FROM articles WHERE id = ?').run(id);
+    await execute('DELETE FROM articles WHERE id = $1', [id]);
     flashMsg = 'Artikel dihapus.';
   } else if (id > 0 && action === 'toggle') {
-    const row = db.prepare('SELECT status FROM articles WHERE id = ?').get(id) as { status: string } | undefined;
+    const row = await queryOne<{ status: string }>('SELECT status FROM articles WHERE id = $1', [id]);
     if (row) {
       const next = row.status === 'published' ? 'draft' : 'published';
-      db.prepare("UPDATE articles SET status = ?, updated_at = date('now') WHERE id = ?").run(next, id);
+      await execute("UPDATE articles SET status = $1, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD') WHERE id = $2", [next, id]);
       flashMsg = `Status artikel diubah ke ${next}.`;
     }
   }
 }
 
-const articles = db
-  .prepare(
-    `SELECT a.*, c.name AS category_name
-     FROM articles a
-     LEFT JOIN categories c ON c.id = a.category_id
-     ORDER BY a.updated_at DESC, a.id DESC`,
-  )
-  .all() as unknown as ArticleRow[];
+const articles = await queryAll<ArticleRow>(
+  `SELECT a.*, c.name AS category_name
+   FROM articles a
+   LEFT JOIN categories c ON c.id = a.category_id
+   ORDER BY a.updated_at DESC, a.id DESC`,
+);
 ---
 
 <AdminLayout title="Panduan / Artikel">

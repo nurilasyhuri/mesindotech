@@ -5,14 +5,14 @@ import Pagination from '../../components/Pagination.astro';
 import { getCategoriesWithCount, getSettings, listPublishedProducts } from '../../lib/db';
 import { absUrl, baseGraph } from '../../lib/seo';
 
-const settings = getSettings();
+const settings = await getSettings();
 const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const query = (Astro.url.searchParams.get('q') || '').trim();
 const sort = (Astro.url.searchParams.get('sort') || 'latest').trim();
 const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 
-const result = listPublishedProducts({ page, perPage: 12, query, sort });
-const categories = getCategoriesWithCount(true);
+const result = await listPublishedProducts({ page, perPage: 12, query, sort });
+const categories = await getCategoriesWithCount(true);
 
 const titleBase = query ? `Pencarian Layanan "${query}" — ${settings.brand}` : `Katalog Layanan & Suku Cadang — ${settings.brand}`;
 const title = result.page > 1 ? `${titleBase} (Halaman ${result.page})` : titleBase;

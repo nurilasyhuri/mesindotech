@@ -2,8 +2,8 @@
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import { getCategoriesWithCount, getSettings } from '../../lib/db';
 
-const settings = getSettings();
-const categories = getCategoriesWithCount(true);
+const settings = await getSettings();
+const categories = await getCategoriesWithCount(true);
 ---
 
 <PublicLayout
