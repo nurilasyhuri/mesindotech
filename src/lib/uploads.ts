@@ -55,8 +55,9 @@ export async function saveValidatedImageUpload(file: File): Promise<{ ok: true; 
 
   const filename = `${randomUUID()}.${detected.ext}`;
 
-  // Use Vercel Blob when configured (serverless/production)
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
+  // Use Vercel Blob when configured (supports both static token and OIDC)
+  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN);
+  if (process.env.BLOB_READ_WRITE_TOKEN || hasBlobOidc) {
     const blob = await put(`uploads/${filename}`, Buffer.from(bytes), {
       access: 'public',
       contentType: detected.mime,
@@ -65,9 +66,9 @@ export async function saveValidatedImageUpload(file: File): Promise<{ ok: true; 
     return { ok: true, url: blob.url };
   }
 
-  // Fail closed on Vercel if Blob token is missing (never lose uploads to ephemeral /tmp)
+  // Fail closed on Vercel if Blob store is missing (never lose uploads to ephemeral /tmp)
   if (process.env.VERCEL === '1') {
-    return { ok: false, error: 'Upload gambar belum dikonfigurasi: tambahkan Vercel Blob (BLOB_READ_WRITE_TOKEN) di Storage.' };
+    return { ok: false, error: 'Upload gambar belum dikonfigurasi: sambungkan Vercel Blob di Storage.' };
   }
 
   // Local development disk fallback
