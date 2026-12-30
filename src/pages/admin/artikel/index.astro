@@ -1,0 +1,96 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, type ArticleRow } from '../../../lib/db';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const id = Number.parseInt(String(fd.get('id') || ''), 10);
+  const action = String(fd.get('action') || '');
+  if (id > 0 && action === 'delete') {
+    db.prepare('DELETE FROM articles WHERE id = ?').run(id);
+    flashMsg = 'Artikel dihapus.';
+  } else if (id > 0 && action === 'toggle') {
+    const row = db.prepare('SELECT status FROM articles WHERE id = ?').get(id) as { status: string } | undefined;
+    if (row) {
+      const next = row.status === 'published' ? 'draft' : 'published';
+      db.prepare("UPDATE articles SET status = ?, updated_at = date('now') WHERE id = ?").run(next, id);
+      flashMsg = `Status artikel diubah ke ${next}.`;
+    }
+  }
+}
+
+const articles = db
+  .prepare(
+    `SELECT a.*, c.name AS category_name
+     FROM articles a
+     LEFT JOIN categories c ON c.id = a.category_id
+     ORDER BY a.updated_at DESC, a.id DESC`,
+  )
+  .all() as unknown as ArticleRow[];
+---
+
+<AdminLayout title="Panduan / Artikel">
+  <Fragment slot="actions">
+    <a class="btn btn-primary" href="/admin/artikel/new">+ Tulis Artikel</a>
+  </Fragment>
+
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="panel">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Judul</th>
+            <th>Kategori</th>
+            <th>Diperbarui</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {articles.length === 0 ? (
+            <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel.</td></tr>
+          ) : (
+            articles.map((a) => (
+              <tr>
+                <td>
+                  <a href={`/admin/artikel/${a.id}`}><strong>{a.title}</strong></a><br />
+                  <small style="color:var(--muted);">/artikel/{a.slug}</small>
+                </td>
+                <td>{a.category_name || '-'}</td>
+                <td>{a.updated_at.slice(0, 10)}</td>
+                <td><span class:list={['badge', a.status === 'published' ? 'badge-ok' : 'badge-warn']}>{a.status}</span></td>
+                <td>
+                  <div class="inline-actions">
+                    <a class="btn btn-sm" href={`/admin/artikel/${a.id}`}>Edit</a>
+                    <form method="post">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="action" value="toggle" />
+                      <button class="btn btn-sm" type="submit">{a.status === 'published' ? 'Draft' : 'Publish'}</button>
+                    </form>
+                    <form method="post" onsubmit="return confirm('Hapus artikel ini?');">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="action" value="delete" />
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</AdminLayout>

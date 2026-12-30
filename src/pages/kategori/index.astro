@@ -1,0 +1,41 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import { getCategoriesWithCount, getSettings } from '../../lib/db';
+
+const settings = getSettings();
+const categories = getCategoriesWithCount(true);
+---
+
+<PublicLayout
+  title={`Kategori Peralatan Kandang — ${settings.brand}`}
+  description={`Telusuri ${categories.length} kategori peralatan kandang ayam modern dan konstruksi peternakan di ${settings.brand}.`}
+  path="/kategori"
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <span>Kategori</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Katalog</div>
+          <h1>Kategori Peralatan</h1>
+          <p>Pilih kategori untuk membandingkan unit, spesifikasi, dan layanan pendukung.</p>
+        </div>
+      </div>
+
+      <div class="grid-categories">
+        {categories.map((cat) => (
+          <a class="category-tile" href={`/kategori/${cat.slug}`}>
+            <h3>{cat.name}</h3>
+            <p>{cat.short_desc || cat.intro}</p>
+            <span class="badge-count">{cat.product_count ?? 0} produk</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</PublicLayout>

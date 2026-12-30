@@ -1,0 +1,52 @@
+---
+import MemberLayout from '../../layouts/MemberLayout.astro';
+import { getSettings } from '../../lib/db';
+
+const settings = getSettings();
+---
+
+<MemberLayout title="Panduan Menulis & SEO">
+  <div class="panel">
+    <div class="panel-head"><h2>Alur Kerja Kontributor / Anak Magang</h2></div>
+    <ol style="margin:0;padding-left:20px;line-height:1.7;font-size:14px;">
+      <li>Tulis draft baru melalui menu <strong>Artikel Saya</strong> atau <strong>Produk / Jasa Saya</strong>.</li>
+      <li>Semua konten otomatis tersimpan sebagai <strong>draft</strong> (menunggu review).</li>
+      <li>Jika ada catatan revisi dari Admin, perbaiki sesuai catatan lalu simpan ulang.</li>
+      <li>Admin yang akan memeriksa kelayakan SEO dan menerbitkan (<em>publish</em>) ke halaman publik.</li>
+    </ol>
+  </div>
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head"><h2>Checklist Wajib Sebelum Simpan</h2></div>
+      <ul style="margin:0;padding-left:20px;line-height:1.75;font-size:14px;">
+        <li><strong>Wajib tulisan orisinal:</strong> dilarang copy-paste mentah dari website lain termasuk website saudara.</li>
+        <li><strong>Judul SEO:</strong> 45–60 karakter, jelas, memuat kata kunci utama secara natural.</li>
+        <li><strong>Meta Description:</strong> 120–155 karakter, merangkum isi halaman tanpa kalimat spam.</li>
+        <li><strong>Foto & ALT:</strong> gunakan JPG/PNG/WebP (maks 3 MB), tulis ALT yang mendeskripsikan isi foto.</li>
+        <li><strong>Harga akurat:</strong> pilih mode <em>Minta Penawaran</em> jika belum ada angka pasti dari Admin.</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Yang Dilarang di {settings.brand}</h2></div>
+      <ul style="margin:0;padding-left:20px;line-height:1.75;font-size:14px;">
+        <li>Jangan memasukkan nomor telepon / WhatsApp pribadi di dalam isi artikel atau produk.</li>
+        <li>Jangan mengarang klaim harga, garansi, sertifikasi, atau nama klien tanpa sumber resmi.</li>
+        <li>Jangan membuat banyak halaman tipis yang cuma mengganti nama kota tanpa isi unik.</li>
+        <li>Jangan mengunggah file SVG atau file selain foto asli JPG/PNG/WebP.</li>
+        <li>Untuk ganti password, buka menu <a href="/member/profil">Profil & Password</a>.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Format Penulisan Isi Artikel</h2></div>
+    <p style="font-size:14px;margin-top:0;">Tulis isi artikel dengan bahasa biasa. Awali subjudul bagian dengan tanda <code>## </code> (agar otomatis rapi jadi heading <code>&lt;h2&gt;</code>), dan pisahkan antar paragraf dengan satu baris kosong.</p>
+    <pre style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;overflow-x:auto;margin:0;">## Gejala Awal Motor Listrik Bermasalah
+Periksa suhu casing dan bunyi bearing secara berkala menggunakan alat ukur standar.
+
+## Checklist Pemeriksaan Sebelum Servis
+Catat daya kW, putaran RPM, tegangan kerja, dan hasil ukur tahanan isolasi (megger).</pre>
+  </div>
+</MemberLayout>

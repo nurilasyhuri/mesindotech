@@ -1,0 +1,169 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { commitArticleImport, parseArticleImport, validateArticleImport, type ParsedArticleRow } from '../../lib/importer-articles';
+
+const csrfToken = Astro.locals.csrfToken || '';
+let format: 'json' | 'csv' = 'json';
+let rawText = '';
+let duplicateMode: 'skip' | 'update' = 'skip';
+let errorMsg = '';
+let previewRows: ParsedArticleRow[] | null = null;
+let commitResult: { inserted: number; updated: number; skipped: number; failed: number } | null = null;
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const mode = String(fd.get('mode') || 'preview');
+  format = fd.get('format') === 'csv' ? 'csv' : 'json';
+  duplicateMode = fd.get('duplicate_mode') === 'update' ? 'update' : 'skip';
+  rawText = String(fd.get('payload') || '');
+
+  const file = fd.get('import_file');
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) {
+      errorMsg = 'File import maksimal 2 MB.';
+    } else {
+      rawText = await file.text();
+      if (file.name.toLowerCase().endsWith('.csv')) format = 'csv';
+      else if (file.name.toLowerCase().endsWith('.json')) format = 'json';
+    }
+  }
+
+  if (!errorMsg) {
+    const parsed = parseArticleImport(rawText, format);
+    if (parsed.error) {
+      errorMsg = parsed.error;
+    } else {
+      const validated = validateArticleImport(parsed.items);
+      if (mode === 'commit') {
+        commitResult = commitArticleImport(validated, duplicateMode);
+        previewRows = null;
+        rawText = '';
+      } else {
+        previewRows = validated;
+      }
+    }
+  }
+}
+
+const sampleJson = JSON.stringify(
+  [
+    {
+      title: 'Panduan Pengaturan Cooling Pad Kandang Closed House',
+      category_slug: 'elektrikal-sparepart',
+      excerpt: 'Langkah praktis menjaga suhu dan kelembapan tetap stabil pada sistem tunnel ventilation.',
+      image: '/images/products/panel.webp',
+      read_time: '4 menit baca',
+      sections: [
+        {
+          heading: 'Kapan cooling pad mulai aktif?',
+          paragraphs: ['Sesuaikan ambang suhu aktif cooling pad dengan umur ternak dan pembacaan sensor kelembapan.'],
+          bullets: ['Pastikan pompa air lancar', 'Cek filter pad dari kerak mineral'],
+        },
+      ],
+      status: 'draft',
+    },
+  ],
+  null,
+  2,
+);
+---
+
+<AdminLayout title="Import Artikel">
+  <Fragment slot="actions">
+    <a class="btn" href="/admin/artikel">Daftar Artikel</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+  {commitResult && (
+    <div class="alert alert-ok">
+      <strong>Import artikel selesai:</strong> {commitResult.inserted} baru, {commitResult.updated} diperbarui, {commitResult.skipped} dilewati, {commitResult.failed} gagal validasi.
+    </div>
+  )}
+
+  <div class="panel">
+    <div class="panel-head"><h2>Upload atau Paste Batch Artikel JSON / CSV</h2></div>
+    <p style="color:var(--muted);margin-top:0;">
+      Gunakan <strong>Dry-Run Preview</strong> untuk memvalidasi slug, kategori, dan duplikat sebelum menyimpan ke database.
+    </p>
+
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <div class="form-grid" style="margin-bottom:14px;">
+        <div class="field">
+          <label for="ia-fmt">Format</label>
+          <select id="ia-fmt" class="select" name="format">
+            <option value="json" selected={format === 'json'}>JSON Array (mendukung sections & bullets)</option>
+            <option value="csv" selected={format === 'csv'}>CSV (kolom: title,slug,category_slug,excerpt,heading,body,status)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ia-dup">Jika slug sudah ada</label>
+          <select id="ia-dup" class="select" name="duplicate_mode">
+            <option value="skip" selected={duplicateMode === 'skip'}>Lewati (skip)</option>
+            <option value="update" selected={duplicateMode === 'update'}>Perbarui (update)</option>
+          </select>
+        </div>
+        <div class="field form-col-full">
+          <label for="ia-file">Upload file (.json / .csv, maks 2 MB)</label>
+          <input id="ia-file" class="input" type="file" name="import_file" accept=".json,.csv,application/json,text/csv" />
+        </div>
+        <div class="field form-col-full">
+          <label for="ia-payload">Atau paste data artikel</label>
+          <textarea id="ia-payload" class="textarea textarea-mono" name="payload" placeholder={sampleJson}>{rawText}</textarea>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" type="submit" name="mode" value="preview">Dry-Run Preview</button>
+        <button class="btn" type="submit" name="mode" value="commit">Simpan ke Database</button>
+      </div>
+    </form>
+  </div>
+
+  {previewRows && (
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Hasil Dry-Run Preview ({previewRows.length} baris)</h2>
+        <span class="badge badge-ok">{previewRows.filter((r) => r.ok).length} valid</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Judul & Slug</th>
+              <th>Kategori</th>
+              <th>Status</th>
+              <th>Validasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {previewRows.map((r) => (
+              <tr>
+                <td>{r.index}</td>
+                <td>
+                  {r.data ? <><strong>{r.data.title}</strong><br /><small style="color:var(--muted);">/artikel/{r.data.slug}</small></> : '-'}
+                </td>
+                <td>{r.data?.category_slug || '-'}</td>
+                <td>{r.data?.status || '-'}</td>
+                <td>
+                  {!r.ok ? (
+                    <span class="badge badge-err">{r.error}</span>
+                  ) : r.exists ? (
+                    <span class="badge badge-warn">Sudah ada ({duplicateMode})</span>
+                  ) : (
+                    <span class="badge badge-ok">Siap ditambah</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</AdminLayout>

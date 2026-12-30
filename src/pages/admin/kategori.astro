@@ -1,0 +1,115 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { getCategoriesWithCount, getDb, slugifyText } from '../../lib/db';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const action = String(fd.get('action') || 'create');
+  if (action === 'delete') {
+    const id = Number.parseInt(String(fd.get('id') || ''), 10);
+    if (id > 0) {
+      db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+      flashMsg = 'Kategori dihapus.';
+    }
+  } else if (action === 'create') {
+    const name = String(fd.get('name') || '').trim();
+    const slug = slugifyText(String(fd.get('slug') || '') || name);
+    const shortDesc = String(fd.get('short_desc') || '').trim();
+    const sortOrder = Number.parseInt(String(fd.get('sort_order') || '0'), 10) || 0;
+    if (!name || !slug) {
+      flashType = 'err';
+      flashMsg = 'Nama kategori wajib diisi.';
+    } else {
+      try {
+        db.prepare('INSERT INTO categories (slug, name, short_desc, intro, sort_order) VALUES (?, ?, ?, ?, ?)').run(
+          slug,
+          name,
+          shortDesc,
+          shortDesc,
+          sortOrder,
+        );
+        flashMsg = `Kategori "${name}" ditambahkan.`;
+      } catch {
+        flashType = 'err';
+        flashMsg = `Slug "${slug}" sudah ada.`;
+      }
+    }
+  }
+}
+
+const categories = getCategoriesWithCount(false);
+---
+
+<AdminLayout title="Kelola Kategori">
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head"><h2>Daftar Kategori ({categories.length})</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nama & Slug</th>
+              <th class="num">Produk</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {categories.map((c) => (
+              <tr>
+                <td>
+                  <strong>{c.name}</strong><br />
+                  <small style="color:var(--muted);">/kategori/{c.slug}</small>
+                </td>
+                <td class="num">{c.product_count ?? 0}</td>
+                <td>
+                  <form method="post" onsubmit="return confirm('Hapus kategori ini? Produk di dalamnya akan jadi tanpa kategori.');">
+                    <input type="hidden" name="csrf" value={csrfToken} />
+                    <input type="hidden" name="action" value="delete" />
+                    <input type="hidden" name="id" value={c.id} />
+                    <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Tambah Kategori Baru</h2></div>
+      <form method="post">
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="action" value="create" />
+        <div class="field" style="margin-bottom:12px;">
+          <label for="c-name">Nama Kategori *</label>
+          <input id="c-name" class="input" type="text" name="name" required />
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label for="c-slug">Slug (opsional)</label>
+          <input id="c-slug" class="input" type="text" name="slug" />
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label for="c-desc">Deskripsi Singkat</label>
+          <textarea id="c-desc" class="textarea" name="short_desc"></textarea>
+        </div>
+        <div class="field" style="margin-bottom:14px;">
+          <label for="c-order">Urutan Tampil</label>
+          <input id="c-order" class="input" type="number" name="sort_order" value="0" />
+        </div>
+        <button class="btn btn-primary" type="submit">Tambah Kategori</button>
+      </form>
+    </section>
+  </div>
+</AdminLayout>

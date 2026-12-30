@@ -1,0 +1,165 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { buildWaUrl, getDb, getSettings } from '../lib/db';
+import { absUrl, baseGraph } from '../lib/seo';
+
+const settings = getSettings();
+let successMsg = '';
+let errorMsg = '';
+let formState = {
+  name: '',
+  phone: '',
+  city: '',
+  subject: '',
+  message: '',
+  product_slug: (Astro.url.searchParams.get('produk') || '').trim(),
+};
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  // Honeypot anti-spam field
+  if (String(fd.get('website_hp') || '').trim() !== '') {
+    successMsg = 'Terima kasih, pesan Anda telah dicatat.';
+  } else {
+    formState = {
+      name: String(fd.get('name') || '').trim().slice(0, 120),
+      phone: String(fd.get('phone') || '').trim().slice(0, 40),
+      city: String(fd.get('city') || '').trim().slice(0, 80),
+      subject: String(fd.get('subject') || '').trim().slice(0, 160),
+      message: String(fd.get('message') || '').trim().slice(0, 2000),
+      product_slug: String(fd.get('product_slug') || '').trim().slice(0, 120),
+    };
+
+    if (formState.name.length < 2) {
+      errorMsg = 'Mohon isi nama lengkap (minimal 2 karakter).';
+    } else if (formState.phone.replace(/\D/g, '').length < 8) {
+      errorMsg = 'Mohon isi nomor WhatsApp / telepon yang valid.';
+    } else if (formState.message.length < 10) {
+      errorMsg = 'Mohon jelaskan kebutuhan Anda (minimal 10 karakter).';
+    } else {
+      const db = getDb();
+      db.prepare(
+        `INSERT INTO inquiries (name, phone, city, subject, message, product_slug, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'new')`,
+      ).run(formState.name, formState.phone, formState.city, formState.subject, formState.message, formState.product_slug);
+      successMsg = 'Permintaan konsultasi berhasil dikirim. Tim akan menindaklanjuti melalui nomor yang Anda cantumkan.';
+      formState = { name: '', phone: '', city: '', subject: '', message: '', product_slug: '' };
+    }
+  }
+}
+
+const hasWa = Boolean(settings.whatsapp_number.replace(/\D/g, ''));
+const waHref = hasWa
+  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi kebutuhan peralatan kandang / proyek peternakan.`)
+  : '';
+
+const pageUrl = absUrl(settings, '/kontak');
+const { orgId, siteId, nodes } = baseGraph(settings);
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    ...nodes,
+    {
+      '@type': 'ContactPage',
+      '@id': `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `Kontak & Konsultasi — ${settings.brand}`,
+      description: settings.contact_lead,
+      isPartOf: { '@id': siteId },
+      publisher: { '@id': orgId },
+      mainEntity: { '@id': orgId },
+      inLanguage: 'id-ID',
+    },
+  ],
+};
+---
+
+<PublicLayout
+  title={`Kontak & Konsultasi — ${settings.brand}`}
+  description={settings.contact_lead}
+  path="/kontak"
+  jsonLd={jsonLd}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <span>Kontak</span>
+      </nav>
+
+      <div class="split-grid">
+        <div class="content-panel">
+          <div class="eyebrow">Hubungi Kami</div>
+          <h1 style="font-size:clamp(1.75rem,3vw,2.35rem);margin-bottom:10px;">Konsultasi & Permintaan Penawaran</h1>
+          <p style="margin-bottom:20px;">{settings.contact_lead}</p>
+
+          {successMsg && <div class="alert alert-success" role="status">{successMsg}</div>}
+          {errorMsg && <div class="alert alert-error" role="alert">{errorMsg}</div>}
+
+          <form method="post" action="/kontak">
+            <div style="position:absolute;left:-9999px;" aria-hidden="true">
+              <label for="website_hp">Jangan diisi</label>
+              <input id="website_hp" name="website_hp" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <input type="hidden" name="product_slug" value={formState.product_slug} />
+
+            <div class="field">
+              <label for="k-name">Nama Lengkap *</label>
+              <input id="k-name" class="input" type="text" name="name" required value={formState.name} placeholder="Contoh: Budi Santoso" />
+            </div>
+            <div class="field">
+              <label for="k-phone">Nomor WhatsApp / Telepon *</label>
+              <input id="k-phone" class="input" type="tel" name="phone" required value={formState.phone} placeholder="08xxxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label for="k-city">Kota / Lokasi Proyek</label>
+              <input id="k-city" class="input" type="text" name="city" value={formState.city} placeholder="Contoh: Kab. Malang" />
+            </div>
+            <div class="field">
+              <label for="k-subject">Topik / Produk</label>
+              <input id="k-subject" class="input" type="text" name="subject" value={formState.subject || formState.product_slug} placeholder="Contoh: Kandang Layer H / Egg Grader" />
+            </div>
+            <div class="field">
+              <label for="k-message">Rincian Kebutuhan *</label>
+              <textarea id="k-message" class="textarea" name="message" required placeholder="Tuliskan ukuran lahan/gedung, target populasi, atau jumlah unit yang dibutuhkan...">{formState.message}</textarea>
+            </div>
+            <button class="btn btn-primary btn-lg" type="submit">Kirim Permintaan</button>
+          </form>
+        </div>
+
+        <aside style="display:grid;gap:18px;">
+          <div class="sidebar-box">
+            <h2 style="font-size:1.15rem;margin-bottom:14px;">Informasi Kontak Resmi</h2>
+            {settings.phone_display && (
+              <p style="margin:0 0 12px;">
+                <span style="display:block;font-size:12px;color:var(--muted);">WhatsApp</span>
+                <strong style="font-size:16px;">{settings.phone_display}</strong>
+              </p>
+            )}
+            {settings.email && (
+              <p style="margin:0 0 12px;">
+                <span style="display:block;font-size:12px;color:var(--muted);">Email</span>
+                <strong><a href={`mailto:${settings.email}`}>{settings.email}</a></strong>
+              </p>
+            )}
+            {settings.address && (
+              <p style="margin:0 0 16px;">
+                <span style="display:block;font-size:12px;color:var(--muted);">Wilayah Layanan</span>
+                <strong>{settings.address}</strong>
+              </p>
+            )}
+            {hasWa && (
+              <a class="btn btn-primary" style="width:100%;" href={waHref} rel="noopener">Chat Langsung via WhatsApp</a>
+            )}
+          </div>
+
+          <div class="sidebar-box">
+            <h3 style="margin-bottom:8px;">Catatan</h3>
+            <p style="font-size:13.5px;color:var(--muted);margin:0;">{settings.footer_note}</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

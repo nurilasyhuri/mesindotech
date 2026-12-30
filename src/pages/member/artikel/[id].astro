@@ -1,0 +1,144 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { estimateReadTime, plainTextToSections, sectionsToPlainText } from '../../../lib/article-format';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, type ArticleRow, type CategoryRow } from '../../../lib/db';
+import { saveValidatedImageUpload } from '../../../lib/uploads';
+
+const id = Number.parseInt(Astro.params.id || '', 10);
+if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Draft artikel disimpan dan menunggu review admin.' : '';
+let flashType: 'ok' | 'err' = 'ok';
+
+// Ownership check BEFORE any read/write
+const existing = db
+  .prepare('SELECT * FROM articles WHERE id = ? AND owner_id = ?')
+  .get(id, member.id) as unknown as ArticleRow | undefined;
+if (!existing) {
+  return new Response('Artikel tidak ditemukan atau bukan milik akun Anda.', { status: 404 });
+}
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  if (fd.get('action') === 'delete') {
+    db.prepare('DELETE FROM articles WHERE id = ? AND owner_id = ?').run(id, member.id);
+    return Astro.redirect('/member/artikel', 302);
+  }
+
+  const title = String(fd.get('title') || '').trim();
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const excerpt = String(fd.get('excerpt') || '').trim();
+  const body = String(fd.get('body') || '').trim();
+  const alt = String(fd.get('alt') || title).trim();
+  const seoTitle = String(fd.get('seo_title') || '').trim().slice(0, 120);
+  const seoDescription = String(fd.get('seo_description') || '').trim().slice(0, 220);
+  let imageUrl = existing.image;
+
+  const file = fd.get('image_file');
+  if (file instanceof File && file.size > 0) {
+    const up = await saveValidatedImageUpload(file);
+    if (!up.ok) {
+      flashType = 'err';
+      flashMsg = up.error;
+    } else imageUrl = up.url;
+  }
+
+  const sections = plainTextToSections(body);
+  if (flashType !== 'err') {
+    if (title.length < 5) {
+      flashType = 'err';
+      flashMsg = 'Judul artikel minimal 5 karakter.';
+    } else if (sections.length === 0) {
+      flashType = 'err';
+      flashMsg = 'Isi artikel tidak boleh kosong.';
+    } else {
+      // Contributor edits always reset status to 'draft' so admin re-reviews before publishing
+      db.prepare(
+        `UPDATE articles SET
+          title = ?, category_id = ?, excerpt = ?, image = ?, alt = ?, read_time = ?,
+          sections_json = ?, seo_title = ?, seo_description = ?, status = 'draft', updated_at = date('now')
+         WHERE id = ? AND owner_id = ?`,
+      ).run(title, categoryId, excerpt, imageUrl, alt, estimateReadTime(body), JSON.stringify(sections), seoTitle, seoDescription, id, member.id);
+      flashMsg = 'Perubahan artikel disimpan dan masuk antrean review admin (draft).';
+    }
+  }
+}
+
+const article = db.prepare('SELECT * FROM articles WHERE id = ? AND owner_id = ?').get(id, member.id) as unknown as ArticleRow;
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const plainBody = sectionsToPlainText(article.sections_json);
+---
+
+<MemberLayout title="Edit Artikel Saya">
+  <Fragment slot="actions">
+    <a class="btn" href="/member/artikel">← Kembali</a>
+  </Fragment>
+
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  {article.review_note?.trim() && article.status === 'draft' && (
+    <div class="alert alert-err">
+      <strong>Catatan Revisi dari Admin:</strong> {article.review_note}
+    </div>
+  )}
+
+  <form method="post" enctype="multipart/form-data" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field form-col-full">
+        <label for="ma-title">Judul Artikel *</label>
+        <input id="ma-title" class="input" type="text" name="title" required value={article.title} />
+      </div>
+      <div class="field">
+        <label for="ma-cat">Kategori</label>
+        <select id="ma-cat" class="select" name="category_id">
+          <option value="">-- Pilih kategori --</option>
+          {categories.map((c) => <option value={c.id} selected={article.category_id === c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ma-img">Ganti Foto Cover (opsional, maks 3 MB)</label>
+        <input id="ma-img" class="input" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-alt">Deskripsi Foto (ALT Text)</label>
+        <input id="ma-alt" class="input" type="text" name="alt" value={article.alt} />
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-excerpt">Ringkasan Singkat *</label>
+        <textarea id="ma-excerpt" class="textarea" name="excerpt" required>{article.excerpt}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-body">Isi Artikel * (<code>## </code> subjudul, <code>- </code> poin)</label>
+        <textarea id="ma-body" class="textarea" name="body" required style="min-height:240px;">{plainBody}</textarea>
+      </div>
+      <div class="field">
+        <label for="ma-seot">Draft SEO Title</label>
+        <input id="ma-seot" class="input" type="text" name="seo_title" maxlength="120" value={article.seo_title} />
+      </div>
+      <div class="field">
+        <label for="ma-seod">Draft Meta Description</label>
+        <input id="ma-seod" class="input" type="text" name="seo_description" maxlength="220" value={article.seo_description} />
+      </div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:10px;">
+      <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
+      <a class="btn" href="/member/artikel">Batal</a>
+    </div>
+  </form>
+
+  <form method="post" onsubmit="return confirm('Hapus artikel ini permanen?');" class="panel" style="display:flex;justify-content:space-between;align-items:center;">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <input type="hidden" name="action" value="delete" />
+    <span style="color:var(--muted);font-size:13.5px;">Hapus permanen artikel milik Anda.</span>
+    <button class="btn btn-danger" type="submit">Hapus Artikel</button>
+  </form>
+</MemberLayout>

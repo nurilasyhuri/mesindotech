@@ -1,0 +1,132 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, getRelatedProducts, getSettings, saveSettings, type ProductRow } from '../../../lib/db';
+import { absUrl, buildProductJsonLd, decideProductSchema } from '../../../lib/seo';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const mode = fd.get('seo_strict_mode') === 'permissive' ? 'permissive' : 'strict';
+  saveSettings({ seo_strict_mode: mode });
+  flashMsg = `Mode Schema diubah ke "${mode}".`;
+}
+
+const settings = getSettings();
+const products = db
+  .prepare(
+    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'published'
+     ORDER BY p.id ASC`,
+  )
+  .all() as unknown as ProductRow[];
+
+const decisions = products.map((p) => ({ product: p, decision: decideProductSchema(p, settings) }));
+const productSchemaCount = decisions.filter((d) => d.decision.type === 'Product').length;
+const webPageSchemaCount = decisions.filter((d) => d.decision.type === 'WebPage').length;
+
+const previewSlug = (Astro.url.searchParams.get('preview') || products[0]?.slug || '').trim();
+const previewProduct = products.find((p) => p.slug === previewSlug) || products[0];
+const previewJson = previewProduct
+  ? JSON.stringify(
+      buildProductJsonLd(
+        previewProduct,
+        getRelatedProducts(previewProduct, 6),
+        settings,
+        absUrl(settings, `/produk/${previewProduct.slug}`),
+      ),
+      null,
+      2,
+    )
+  : '';
+---
+
+<AdminLayout title="Schema Engine">
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Mode Aktif</div>
+      <div class="kpi-value" style="text-transform:uppercase;">{settings.seo_strict_mode}</div>
+      <div class="kpi-note">Guard error Search Console</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">@type: Product</div>
+      <div class="kpi-value">{productSchemaCount}</div>
+      <div class="kpi-note">Dengan harga numerik / Offer</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">@type: WebPage</div>
+      <div class="kpi-value">{webPageSchemaCount}</div>
+      <div class="kpi-note">Fallback aman mode konsultasi</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Produk Terbit</div>
+      <div class="kpi-value">{products.length}</div>
+      <div class="kpi-note"><a href="/admin/seo/data-schema">Edit Data Schema →</a></div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Pengaturan Mode Strict JSON-LD</h2></div>
+    <form method="post" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <select class="select" name="seo_strict_mode" style="max-width:440px;">
+        <option value="strict" selected={settings.seo_strict_mode === 'strict'}>Strict — turunkan ke WebPage jika harga kosong (disarankan)</option>
+        <option value="permissive" selected={settings.seo_strict_mode === 'permissive'}>Permissive — selalu emit Product</option>
+      </select>
+      <button class="btn btn-primary" type="submit">Simpan Mode</button>
+    </form>
+  </section>
+
+  {previewProduct && (
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Live Preview JSON-LD</h2>
+        <form method="get" action="/admin/seo/schema" class="inline-actions">
+          <select class="select" name="preview" style="max-width:300px;min-height:32px;padding:4px 8px;">
+            {products.map((p) => (
+              <option value={p.slug} selected={p.slug === previewProduct.slug}>{p.title}</option>
+            ))}
+          </select>
+          <button class="btn btn-sm" type="submit">Preview</button>
+        </form>
+      </div>
+      <pre style="margin:0;padding:14px;background:#f9fafb;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:360px;font-size:12.5px;">{previewJson}</pre>
+    </section>
+  )}
+
+  <section class="panel">
+    <div class="panel-head"><h2>Keputusan Schema per Produk</h2></div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Produk</th>
+            <th>Mode Harga</th>
+            <th>Output @type</th>
+            <th>Alasan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {decisions.map(({ product, decision }) => (
+            <tr>
+              <td><a href={`/admin/produk/${product.id}`}><strong>{product.title}</strong></a></td>
+              <td>{product.price_mode === 'fixed' ? `Rp ${product.price_amount}` : 'consult'}</td>
+              <td><span class:list={['badge', decision.type === 'Product' ? 'badge-ok' : 'badge-muted']}>{decision.type}</span></td>
+              <td style="color:var(--muted);">{decision.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</AdminLayout>

@@ -1,0 +1,173 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { getDb, type ArticleRow, type ProductRow } from '../../lib/db';
+import { formatWibDisplay, isoToWibLocalInput, normalizePublishAtToIso, runDueScheduler } from '../../lib/scheduler';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const action = String(fd.get('action') || '');
+  if (action === 'run_now') {
+    const res = runDueScheduler();
+    flashMsg = `Scheduler dijalankan: ${res.publishedProducts} produk & ${res.publishedArticles} artikel diterbitkan otomatis.`;
+  } else if (action === 'schedule') {
+    const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
+    const id = Number.parseInt(String(fd.get('id') || ''), 10);
+    const iso = normalizePublishAtToIso(String(fd.get('publish_at') || ''));
+    if (id > 0) {
+      db.prepare(`UPDATE ${kind} SET publish_at = ?, updated_at = date('now') WHERE id = ?`).run(iso, id);
+      flashMsg = iso ? `Jadwal publikasi diset ke ${formatWibDisplay(iso)}.` : 'Jadwal publikasi dihapus.';
+    } else {
+      flashType = 'err';
+      flashMsg = 'Item tidak valid.';
+    }
+  } else if (action === 'clear') {
+    const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
+    const id = Number.parseInt(String(fd.get('id') || ''), 10);
+    if (id > 0) {
+      db.prepare(`UPDATE ${kind} SET publish_at = '' WHERE id = ?`).run(id);
+      flashMsg = 'Jadwal dibatalkan.';
+    }
+  }
+}
+
+const scheduledProducts = db
+  .prepare("SELECT id, title, slug, status, publish_at FROM products WHERE publish_at != '' ORDER BY publish_at ASC")
+  .all() as unknown as (ProductRow & { publish_at: string })[];
+const scheduledArticles = db
+  .prepare("SELECT id, title, slug, status, publish_at FROM articles WHERE publish_at != '' ORDER BY publish_at ASC")
+  .all() as unknown as (ArticleRow & { publish_at: string })[];
+
+const draftProducts = db
+  .prepare("SELECT id, title, slug, publish_at FROM products WHERE status = 'draft' ORDER BY id DESC")
+  .all() as unknown as (ProductRow & { publish_at: string })[];
+const draftArticles = db
+  .prepare("SELECT id, title, slug, publish_at FROM articles WHERE status = 'draft' ORDER BY id DESC")
+  .all() as unknown as (ArticleRow & { publish_at: string })[];
+
+const queue = [
+  ...scheduledProducts.map((p) => ({ kind: 'produk' as const, ...p })),
+  ...scheduledArticles.map((a) => ({ kind: 'artikel' as const, ...a })),
+].sort((a, b) => a.publish_at.localeCompare(b.publish_at));
+---
+
+<AdminLayout title="Scheduler Publikasi">
+  <Fragment slot="actions">
+    <form method="post">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="run_now" />
+      <button class="btn btn-primary" type="submit">Jalankan Scheduler Sekarang</button>
+    </form>
+  </Fragment>
+
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  <div class="alert alert-warn">
+    Semua jadwal menggunakan zona waktu <strong>WIB (Asia/Jakarta)</strong>. Sistem otomatis memeriksa & menerbitkan item yang sudah jatuh tempo setiap menit saat website diakses, atau klik tombol <strong>Jalankan Scheduler Sekarang</strong>.
+  </div>
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head"><h2>Jadwalkan Produk Draft</h2></div>
+      {draftProducts.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Tidak ada produk berstatus draft. Ubah status produk ke draft untuk menjadwalkan publikasi.</p>
+      ) : (
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrfToken} />
+          <input type="hidden" name="action" value="schedule" />
+          <input type="hidden" name="kind" value="produk" />
+          <div class="field" style="margin-bottom:12px;">
+            <label for="sp-id">Pilih Produk Draft</label>
+            <select id="sp-id" class="select" name="id" required>
+              {draftProducts.map((p) => (
+                <option value={p.id}>{p.title} ({p.slug})</option>
+              ))}
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label for="sp-dt">Waktu Terbit (WIB)</label>
+            <input id="sp-dt" class="input" type="datetime-local" name="publish_at" required />
+          </div>
+          <button class="btn btn-primary" type="submit">Simpan Jadwal Produk</button>
+        </form>
+      )}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Jadwalkan Artikel Draft</h2></div>
+      {draftArticles.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Tidak ada artikel berstatus draft.</p>
+      ) : (
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrfToken} />
+          <input type="hidden" name="action" value="schedule" />
+          <input type="hidden" name="kind" value="artikel" />
+          <div class="field" style="margin-bottom:12px;">
+            <label for="sa-id">Pilih Artikel Draft</label>
+            <select id="sa-id" class="select" name="id" required>
+              {draftArticles.map((a) => (
+                <option value={a.id}>{a.title} ({a.slug})</option>
+              ))}
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label for="sa-dt">Waktu Terbit (WIB)</label>
+            <input id="sa-dt" class="input" type="datetime-local" name="publish_at" required />
+          </div>
+          <button class="btn btn-primary" type="submit">Simpan Jadwal Artikel</button>
+        </form>
+      )}
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Antrean Jadwal ({queue.length})</h2></div>
+    {queue.length === 0 ? (
+      <p style="color:var(--muted);margin:0;">Belum ada produk atau artikel yang dijadwalkan.</p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tipe</th>
+              <th>Judul</th>
+              <th>Jadwal (WIB)</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {queue.map((item) => (
+              <tr>
+                <td><span class="badge badge-muted">{item.kind}</span></td>
+                <td>
+                  <a href={`/admin/${item.kind}/${item.id}`}><strong>{item.title}</strong></a><br />
+                  <small style="color:var(--muted);">input: {isoToWibLocalInput(item.publish_at)}</small>
+                </td>
+                <td>{formatWibDisplay(item.publish_at)}</td>
+                <td><span class:list={['badge', item.status === 'published' ? 'badge-ok' : 'badge-warn']}>{item.status}</span></td>
+                <td>
+                  <form method="post">
+                    <input type="hidden" name="csrf" value={csrfToken} />
+                    <input type="hidden" name="action" value="clear" />
+                    <input type="hidden" name="kind" value={item.kind} />
+                    <input type="hidden" name="id" value={item.id} />
+                    <button class="btn btn-sm btn-danger" type="submit">Batalkan</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</AdminLayout>

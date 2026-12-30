@@ -1,0 +1,130 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, slugifyText, type CategoryRow } from '../../../lib/db';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+let errorMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const title = String(fd.get('title') || '').trim();
+  const slug = slugifyText(String(fd.get('slug') || '') || title);
+  const excerpt = String(fd.get('excerpt') || '').trim();
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const image = String(fd.get('image') || '/images/hero-industrial.webp').trim();
+  const alt = String(fd.get('alt') || title).trim();
+  const readTime = String(fd.get('read_time') || '3 menit baca').trim();
+  const sectionsRaw = String(fd.get('sections_json') || '[]').trim();
+  const seoTitle = String(fd.get('seo_title') || '').trim();
+  const seoDescription = String(fd.get('seo_description') || '').trim();
+  const status = fd.get('status') === 'published' ? 'published' : 'draft';
+
+  let parsedSections: unknown = [];
+  try {
+    parsedSections = JSON.parse(sectionsRaw);
+    if (!Array.isArray(parsedSections)) throw new Error('must be array');
+  } catch {
+    errorMsg = 'Format Sections JSON tidak valid (harus array).';
+  }
+
+  if (!errorMsg) {
+    if (title.length < 3 || !slug) {
+      errorMsg = 'Judul minimal 3 karakter.';
+    } else {
+      try {
+        const info = db
+          .prepare(
+            `INSERT INTO articles (slug, title, excerpt, category_id, image, alt, read_time, sections_json, seo_title, seo_description, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
+          )
+          .run(slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsedSections), seoTitle, seoDescription, status);
+        return Astro.redirect(`/admin/artikel/${info.lastInsertRowid}?saved=1`, 302);
+      } catch {
+        errorMsg = 'Slug artikel sudah dipakai atau gagal menyimpan.';
+      }
+    }
+  }
+}
+
+const defaultSections = JSON.stringify(
+  [
+    {
+      heading: 'Ringkasan Utama',
+      paragraphs: ['Tuliskan penjelasan teknis yang ringkas dan mudah dipahami peternak.'],
+      bullets: ['Poin verifikasi pertama', 'Poin verifikasi kedua'],
+    },
+  ],
+  null,
+  2,
+);
+---
+
+<AdminLayout title="Tulis Artikel Baru">
+  <Fragment slot="actions">
+    <a class="btn" href="/admin/artikel">← Kembali</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+
+  <form method="post" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field">
+        <label for="a-title">Judul *</label>
+        <input id="a-title" class="input" type="text" name="title" required />
+      </div>
+      <div class="field">
+        <label for="a-slug">Slug URL</label>
+        <input id="a-slug" class="input" type="text" name="slug" placeholder="Otomatis dari judul" />
+      </div>
+      <div class="field">
+        <label for="a-cat">Kategori Terkait</label>
+        <select id="a-cat" class="select" name="category_id">
+          <option value="">-- Tanpa kategori --</option>
+          {categories.map((c) => <option value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-status">Status</label>
+        <select id="a-status" class="select" name="status">
+          <option value="draft">Draft</option>
+          <option value="published">Published</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-img">URL Gambar Cover</label>
+        <input id="a-img" class="input" type="text" name="image" value="/images/hero-industrial.webp" />
+      </div>
+      <div class="field">
+        <label for="a-read">Estimasi Waktu Baca</label>
+        <input id="a-read" class="input" type="text" name="read_time" value="3 menit baca" />
+      </div>
+      <div class="field form-col-full">
+        <label for="a-excerpt">Ringkasan</label>
+        <textarea id="a-excerpt" class="textarea" name="excerpt"></textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="a-sec">Isi Artikel (Sections JSON)</label>
+        <textarea id="a-sec" class="textarea textarea-mono" name="sections_json">{defaultSections}</textarea>
+      </div>
+      <div class="field">
+        <label for="a-seo-t">SEO Title</label>
+        <input id="a-seo-t" class="input" type="text" name="seo_title" />
+      </div>
+      <div class="field">
+        <label for="a-seo-d">Meta Description</label>
+        <input id="a-seo-d" class="input" type="text" name="seo_description" />
+      </div>
+    </div>
+    <div style="margin-top:16px;">
+      <button class="btn btn-primary" type="submit">Simpan Artikel</button>
+    </div>
+  </form>
+</AdminLayout>

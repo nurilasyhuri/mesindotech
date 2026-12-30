@@ -1,0 +1,126 @@
+---
+import { Font } from 'astro:assets';
+import '../../styles/admin.css';
+import { hashPassword, isRateLimited, recordFailedLogin } from '../../lib/auth';
+import { getDb, getSettings } from '../../lib/db';
+
+const settings = getSettings();
+const registrationOpen = settings.allow_member_register === '1';
+
+let errorMsg = '';
+let successMsg = '';
+let vals = { name: '', company: '', phone: '', email: '' };
+
+if (Astro.request.method === 'POST') {
+  if (!registrationOpen) {
+    return new Response('Pendaftaran mandiri sedang ditutup oleh admin.', { status: 403 });
+  }
+  const fd = await Astro.request.formData();
+  const clientIp = Astro.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const rateKey = `register:${clientIp}`;
+  if (isRateLimited(rateKey)) {
+    errorMsg = 'Terlalu banyak percobaan pendaftaran. Coba lagi dalam 15 menit.';
+  } else if (String(fd.get('website_hp') || '').trim() !== '') {
+    successMsg = 'Pendaftaran diterima.';
+  } else {
+    recordFailedLogin(rateKey);
+    vals = {
+      name: String(fd.get('name') || '').trim().slice(0, 100),
+      company: String(fd.get('company') || '').trim().slice(0, 120),
+      phone: String(fd.get('phone') || '').trim().slice(0, 40),
+      email: String(fd.get('email') || '').trim().toLowerCase().slice(0, 140),
+    };
+    const pw = String(fd.get('password') || '');
+    if (vals.name.length < 2) errorMsg = 'Nama minimal 2 karakter.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) errorMsg = 'Format email tidak valid.';
+    else if (pw.length < 10) errorMsg = 'Password minimal 10 karakter.';
+    else {
+      const db = getDb();
+      const exists = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(vals.email);
+      if (exists) {
+        errorMsg = 'Email tersebut sudah terdaftar.';
+      } else {
+        db.prepare(
+          `INSERT INTO users (email, name, password_hash, role, status, company, phone)
+           VALUES (?, ?, ?, 'member', 'pending', ?, ?)`,
+        ).run(vals.email, vals.name, hashPassword(pw), vals.company, vals.phone);
+        successMsg = 'Pendaftaran berhasil! Akun Anda berstatus pending dan menunggu persetujuan admin sebelum dapat login.';
+        vals = { name: '', company: '', phone: '', email: '' };
+      }
+    }
+  }
+}
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Daftar Kontributor — {settings.brand}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <Font cssVariable="--font-sans-face" preload />
+    <style>
+      :root { --brand: #c2410c; --brand-hover: #9a3412; }
+      .login-page { background: linear-gradient(160deg, #020617 0%, #1e293b 100%); }
+    </style>
+  </head>
+  <body class="login-page">
+    <main class="login-card" style="max-width:440px;">
+      <h1>Daftar Akun Kontributor</h1>
+
+      {!registrationOpen ? (
+        <>
+          <div class="alert alert-warn" role="status" style="margin-top:14px;">
+            Pendaftaran mandiri sedang ditutup. Akun tim / anak magang dibuat langsung oleh Admin.
+          </div>
+          <p style="font-size:13.5px;color:#475569;">Silakan hubungi pengelola utama untuk mendapatkan email dan password login awal.</p>
+          <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:13px;">
+            <a href="/member/login">← Kembali ke Login</a>
+            <a href="/">Website</a>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Setelah mendaftar, admin akan meninjau dan mengaktifkan akun Anda.</p>
+
+          {errorMsg && <div class="alert alert-err" role="alert">{errorMsg}</div>}
+          {successMsg && <div class="alert alert-ok" role="status">{successMsg}</div>}
+
+          <form method="post">
+            <div style="position:absolute;left:-9999px;" aria-hidden="true">
+              <input type="text" name="website_hp" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="field" style="margin-bottom:12px;">
+              <label for="r-name">Nama Lengkap *</label>
+              <input id="r-name" class="input" type="text" name="name" required value={vals.name} />
+            </div>
+            <div class="field" style="margin-bottom:12px;">
+              <label for="r-comp">Divisi / Kampus / Tim</label>
+              <input id="r-comp" class="input" type="text" name="company" value={vals.company} />
+            </div>
+            <div class="field" style="margin-bottom:12px;">
+              <label for="r-phone">Nomor WhatsApp</label>
+              <input id="r-phone" class="input" type="tel" name="phone" value={vals.phone} placeholder="08xxxxxxxxxx" />
+            </div>
+            <div class="field" style="margin-bottom:12px;">
+              <label for="r-email">Email *</label>
+              <input id="r-email" class="input" type="email" name="email" required value={vals.email} />
+            </div>
+            <div class="field" style="margin-bottom:16px;">
+              <label for="r-pw">Password (min 10 karakter) *</label>
+              <input id="r-pw" class="input" type="password" name="password" required minlength="10" autocomplete="new-password" />
+            </div>
+            <button class="btn btn-primary" style="width:100%;min-height:42px;" type="submit">Ajukan Pendaftaran</button>
+          </form>
+
+          <div style="margin-top:16px;display:flex;justify-content:space-between;font-size:13px;">
+            <a href="/member/login">Sudah punya akun? Login</a>
+            <a href="/">← Website</a>
+          </div>
+        </>
+      )}
+    </main>
+  </body>
+</html>

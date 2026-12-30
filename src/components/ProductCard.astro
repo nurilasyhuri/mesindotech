@@ -1,0 +1,50 @@
+---
+import { displayPrice, safeImageUrl, type ProductRow } from '../lib/db';
+
+interface Props {
+  product: ProductRow;
+  eager?: boolean;
+  showRfqButton?: boolean;
+}
+
+const { product, eager = false, showRfqButton = false } = Astro.props;
+const isContain = product.image_fit === 'contain';
+const href = `/produk/${product.slug}`;
+---
+
+<article class="product-card">
+  <a class:list={['product-thumb-wrap', isContain && 'is-contain']} href={href}>
+    <img
+      class="product-thumb"
+      src={safeImageUrl(product.image)}
+      alt={product.alt || product.title}
+      loading={eager ? 'eager' : 'lazy'}
+      fetchpriority={eager ? 'high' : undefined}
+      decoding={eager ? 'sync' : 'async'}
+      width="400"
+      height="300"
+    />
+  </a>
+  <div class="product-body">
+    {product.category_name && <div class="card-meta">{product.category_name}</div>}
+    <h3 class="product-title">
+      <a href={href}>{product.title}</a>
+    </h3>
+    {product.location && <div class="product-loc">{product.location}</div>}
+    <div class="product-foot">
+      <div class="product-price">{displayPrice(product)}</div>
+      {showRfqButton && (
+        <button
+          type="button"
+          class="btn-rfq-chip"
+          data-rfq-add
+          data-slug={product.slug}
+          data-title={product.title}
+          data-category={product.category_name || ''}
+        >
+          + RFQ
+        </button>
+      )}
+    </div>
+  </div>
+</article>

@@ -1,0 +1,136 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, slugifyText, type ArticleRow, type CategoryRow } from '../../../lib/db';
+
+const id = Number.parseInt(Astro.params.id || '', 10);
+if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Artikel berhasil disimpan.' : '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const title = String(fd.get('title') || '').trim();
+  const slug = slugifyText(String(fd.get('slug') || '') || title);
+  const excerpt = String(fd.get('excerpt') || '').trim();
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const image = String(fd.get('image') || '/images/hero-industrial.webp').trim();
+  const alt = String(fd.get('alt') || title).trim();
+  const readTime = String(fd.get('read_time') || '3 menit baca').trim();
+  const sectionsRaw = String(fd.get('sections_json') || '[]').trim();
+  const seoTitle = String(fd.get('seo_title') || '').trim();
+  const seoDescription = String(fd.get('seo_description') || '').trim();
+  const reviewNote = String(fd.get('review_note') || '').trim();
+  const status = fd.get('status') === 'published' ? 'published' : 'draft';
+
+  try {
+    const parsed = JSON.parse(sectionsRaw);
+    if (!Array.isArray(parsed)) throw new Error('must be array');
+    db.prepare(
+      `UPDATE articles SET slug = ?, title = ?, excerpt = ?, category_id = ?, image = ?, alt = ?, read_time = ?, sections_json = ?, seo_title = ?, seo_description = ?, review_note = ?, status = ?, updated_at = date('now') WHERE id = ?`,
+    ).run(slug, title, excerpt, categoryId, image, alt, readTime, JSON.stringify(parsed), seoTitle, seoDescription, reviewNote, status, id);
+    flashMsg = 'Perubahan artikel disimpan.';
+  } catch {
+    flashType = 'err';
+    flashMsg = 'Sections JSON tidak valid atau slug duplikat.';
+  }
+}
+
+const article = db
+  .prepare(
+    `SELECT a.*, u.name AS owner_name, u.email AS owner_email
+     FROM articles a
+     LEFT JOIN users u ON u.id = a.owner_id
+     WHERE a.id = ?`,
+  )
+  .get(id) as unknown as (ArticleRow & { owner_name?: string | null; owner_email?: string | null }) | undefined;
+if (!article) return new Response('Artikel tidak ditemukan', { status: 404 });
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+let formattedJson = article.sections_json;
+try {
+  formattedJson = JSON.stringify(JSON.parse(article.sections_json), null, 2);
+} catch {
+  // keep raw
+}
+---
+
+<AdminLayout title="Edit Artikel">
+  <Fragment slot="actions">
+    {article.status === 'published' && <a class="btn" href={`/artikel/${article.slug}`} target="_blank" rel="noopener">Lihat Publik ↗</a>}
+    <a class="btn" href="/admin/artikel">← Kembali</a>
+  </Fragment>
+
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  {article.owner_name && (
+    <div class="alert alert-warn">
+      Draft dikirim oleh kontributor: <strong>{article.owner_name}</strong> ({article.owner_email})
+    </div>
+  )}
+
+  <form method="post" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field">
+        <label for="a-title">Judul *</label>
+        <input id="a-title" class="input" type="text" name="title" required value={article.title} />
+      </div>
+      <div class="field">
+        <label for="a-slug">Slug URL</label>
+        <input id="a-slug" class="input" type="text" name="slug" required value={article.slug} />
+      </div>
+      <div class="field">
+        <label for="a-cat">Kategori Terkait</label>
+        <select id="a-cat" class="select" name="category_id">
+          <option value="">-- Tanpa kategori --</option>
+          {categories.map((c) => <option value={c.id} selected={article.category_id === c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-status">Status</label>
+        <select id="a-status" class="select" name="status">
+          <option value="draft" selected={article.status === 'draft'}>Draft</option>
+          <option value="published" selected={article.status === 'published'}>Published</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-img">URL Gambar Cover</label>
+        <input id="a-img" class="input" type="text" name="image" value={article.image} />
+      </div>
+      <div class="field">
+        <label for="a-read">Estimasi Waktu Baca</label>
+        <input id="a-read" class="input" type="text" name="read_time" value={article.read_time} />
+      </div>
+      <div class="field form-col-full">
+        <label for="a-excerpt">Ringkasan</label>
+        <textarea id="a-excerpt" class="textarea" name="excerpt">{article.excerpt}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="a-sec">Isi Artikel (Sections JSON)</label>
+        <textarea id="a-sec" class="textarea textarea-mono" name="sections_json">{formattedJson}</textarea>
+      </div>
+      <div class="field">
+        <label for="a-seo-t">SEO Title</label>
+        <input id="a-seo-t" class="input" type="text" name="seo_title" value={article.seo_title} />
+      </div>
+      <div class="field">
+        <label for="a-seo-d">Meta Description</label>
+        <input id="a-seo-d" class="input" type="text" name="seo_description" value={article.seo_description} />
+      </div>
+      <div class="field form-col-full">
+        <label for="a-review">Catatan Review untuk Kontributor / Anak Magang (tampil di Panel Kontributor)</label>
+        <textarea id="a-review" class="textarea" name="review_note" placeholder="Contoh: Perbaiki meta description dan ganti foto agar lebih tajam.">{article.review_note || ''}</textarea>
+      </div>
+    </div>
+    <div style="margin-top:16px;">
+      <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
+    </div>
+  </form>
+</AdminLayout>

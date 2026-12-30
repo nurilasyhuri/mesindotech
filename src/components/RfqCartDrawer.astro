@@ -1,0 +1,302 @@
+---
+import { getSettings } from '../lib/db';
+
+const settings = getSettings();
+const waNum = settings.whatsapp_number.replace(/\D/g, '');
+---
+
+<div class="rfq-backdrop" id="rfq-backdrop" hidden></div>
+
+<aside
+  class="rfq-drawer"
+  id="rfq-drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Keranjang Permintaan Penawaran RFQ"
+  hidden
+  data-wa={waNum}
+  data-brand={settings.brand}
+>
+  <div class="rfq-head">
+    <div>
+      <h2>Daftar RFQ</h2>
+      <small><span id="rfq-drawer-count">0</span> item terpilih</small>
+    </div>
+    <button type="button" class="rfq-close" id="rfq-close-btn" aria-label="Tutup daftar RFQ">✕</button>
+  </div>
+
+  <div class="rfq-body">
+    <div id="rfq-empty" class="rfq-empty">
+      <p><strong>Belum ada item di daftar RFQ.</strong></p>
+      <p>Klik tombol <em>+ RFQ</em> pada produk yang ingin diminta penawaran resminya sekaligus.</p>
+      <a class="btn btn-primary btn-sm" href="/produk">Jelajahi Katalog</a>
+    </div>
+
+    <div id="rfq-items" class="rfq-items" hidden></div>
+
+    <form id="rfq-checkout-form" class="rfq-form" hidden>
+      <div class="rfq-form-divider">Kirim Permintaan Resmi</div>
+      <div style="position:absolute;left:-9999px;" aria-hidden="true">
+        <label for="rfq-hp">Jangan diisi</label>
+        <input id="rfq-hp" name="website_hp" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="rfq-name">Nama Lengkap *</label>
+        <input id="rfq-name" class="input" type="text" name="name" required placeholder="Contoh: Budi Santoso" />
+      </div>
+      <div class="field">
+        <label for="rfq-phone">WhatsApp / Telepon *</label>
+        <input id="rfq-phone" class="input" type="tel" name="phone" required placeholder="08xxxxxxxxxx" />
+      </div>
+      <div class="field">
+        <label for="rfq-city">Kota / Lokasi Proyek</label>
+        <input id="rfq-city" class="input" type="text" name="city" placeholder="Contoh: Kab. Malang" />
+      </div>
+      <div class="field">
+        <label for="rfq-notes">Catatan Kebutuhan</label>
+        <textarea id="rfq-notes" class="textarea" name="notes" style="min-height:74px;" placeholder="Target kapasitas, jadwal, atau kebutuhan instalasi..."></textarea>
+      </div>
+      <div id="rfq-status" class="alert" hidden></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;" id="rfq-submit-btn">Kirim RFQ ke Tim</button>
+      {waNum && (
+        <button type="button" class="btn btn-outline" style="width:100%;margin-top:8px;" id="rfq-wa-btn">
+          Kirim Ringkasan via WhatsApp
+        </button>
+      )}
+    </form>
+  </div>
+</aside>
+
+<script is:inline>
+  (() => {
+    const KEY = 'agro_rfq_cart';
+    const backdrop = document.getElementById('rfq-backdrop');
+    const drawer = document.getElementById('rfq-drawer');
+    const closeBtn = document.getElementById('rfq-close-btn');
+    const emptyEl = document.getElementById('rfq-empty');
+    const itemsEl = document.getElementById('rfq-items');
+    const formEl = document.getElementById('rfq-checkout-form');
+    const statusEl = document.getElementById('rfq-status');
+    const countEl = document.getElementById('rfq-drawer-count');
+    const waBtn = document.getElementById('rfq-wa-btn');
+    const submitBtn = document.getElementById('rfq-submit-btn');
+
+    if (!drawer || !backdrop) return;
+
+    function loadCart() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCart(items) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(items));
+      } catch {
+        // ignore quota errors
+      }
+      render();
+    }
+
+    function emitTrack(event, label) {
+      if (typeof window.__agroTrack === 'function') {
+        window.__agroTrack(event, label);
+      }
+    }
+
+    function render() {
+      const items = loadCart();
+      const totalQty = items.reduce((s, it) => s + (Number(it.qty) || 1), 0);
+      if (countEl) countEl.textContent = String(totalQty);
+      document.querySelectorAll('.rfq-cart-badge').forEach((b) => {
+        b.textContent = String(totalQty);
+        b.hidden = totalQty === 0;
+      });
+
+      if (items.length === 0) {
+        if (emptyEl) emptyEl.hidden = false;
+        if (itemsEl) { itemsEl.hidden = true; itemsEl.innerHTML = ''; }
+        if (formEl) formEl.hidden = true;
+        return;
+      }
+
+      if (emptyEl) emptyEl.hidden = true;
+      if (formEl) formEl.hidden = false;
+      if (itemsEl) {
+        itemsEl.hidden = false;
+        itemsEl.innerHTML = '';
+        items.forEach((it, idx) => {
+          const row = document.createElement('div');
+          row.className = 'rfq-item';
+
+          const info = document.createElement('div');
+          info.className = 'rfq-item-info';
+          const title = document.createElement('strong');
+          title.textContent = it.title;
+          const meta = document.createElement('small');
+          meta.textContent = it.category || 'Peralatan Kandang';
+          info.append(title, meta);
+
+          const controls = document.createElement('div');
+          controls.className = 'rfq-item-ctrl';
+
+          const minus = document.createElement('button');
+          minus.type = 'button';
+          minus.textContent = '−';
+          minus.setAttribute('aria-label', 'Kurangi jumlah');
+          minus.addEventListener('click', () => {
+            const next = loadCart();
+            if (next[idx].qty > 1) next[idx].qty--;
+            else next.splice(idx, 1);
+            saveCart(next);
+          });
+
+          const qty = document.createElement('span');
+          qty.textContent = String(it.qty || 1);
+
+          const plus = document.createElement('button');
+          plus.type = 'button';
+          plus.textContent = '+';
+          plus.setAttribute('aria-label', 'Tambah jumlah');
+          plus.addEventListener('click', () => {
+            const next = loadCart();
+            next[idx].qty = Math.min(999, (next[idx].qty || 1) + 1);
+            saveCart(next);
+          });
+
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'rfq-item-del';
+          del.textContent = 'Hapus';
+          del.addEventListener('click', () => {
+            const next = loadCart();
+            next.splice(idx, 1);
+            saveCart(next);
+          });
+
+          controls.append(minus, qty, plus, del);
+          row.append(info, controls);
+          itemsEl.appendChild(row);
+        });
+      }
+    }
+
+    function openDrawer() {
+      drawer.hidden = false;
+      backdrop.hidden = false;
+      requestAnimationFrame(() => {
+        drawer.classList.add('is-open');
+        backdrop.classList.add('is-open');
+      });
+      emitTrack('rfq_drawer_open', '');
+    }
+
+    function closeDrawer() {
+      drawer.classList.remove('is-open');
+      backdrop.classList.remove('is-open');
+      setTimeout(() => {
+        drawer.hidden = true;
+        backdrop.hidden = true;
+      }, 220);
+    }
+
+    window.openRfqDrawer = openDrawer;
+    window.addToRfqCart = (item) => {
+      if (!item || !item.slug) return;
+      const items = loadCart();
+      const existing = items.find((x) => x.slug === item.slug);
+      if (existing) existing.qty = Math.min(999, (existing.qty || 1) + 1);
+      else items.push({ slug: item.slug, title: item.title, category: item.category || '', qty: 1 });
+      saveCart(items);
+      emitTrack('rfq_add', item.title);
+      openDrawer();
+    };
+
+    closeBtn?.addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !drawer.hidden) closeDrawer();
+    });
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const addBtn = target.closest('[data-rfq-add]');
+      if (addBtn instanceof HTMLElement) {
+        e.preventDefault();
+        window.addToRfqCart({
+          slug: addBtn.dataset.slug || '',
+          title: addBtn.dataset.title || '',
+          category: addBtn.dataset.category || '',
+        });
+      }
+      const openBtn = target.closest('[data-rfq-open]');
+      if (openBtn) {
+        e.preventDefault();
+        openDrawer();
+      }
+    });
+
+    waBtn?.addEventListener('click', () => {
+      const items = loadCart();
+      const wa = drawer.dataset.wa || '';
+      const brand = drawer.dataset.brand || 'AgroTernak Indonesia';
+      if (!wa || items.length === 0) return;
+      const lines = items.map((it) => `- ${it.title} (${it.qty || 1}x)`).join('\n');
+      const notes = (document.getElementById('rfq-notes')?.value || '').trim();
+      const msg = `Halo ${brand}, saya ingin meminta penawaran resmi (RFQ) untuk:\n${lines}${notes ? `\n\nCatatan: ${notes}` : ''}`;
+      emitTrack('whatsapp_click', `rfq_drawer_${items.length}_items`);
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    });
+
+    formEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!statusEl || !submitBtn) return;
+      const items = loadCart();
+      const fd = new FormData(formEl);
+      let source = 'direct';
+      try { source = sessionStorage.getItem('agro_ai_source') || 'direct'; } catch {}
+
+      submitBtn.disabled = true;
+      statusEl.hidden = true;
+      try {
+        const res = await fetch('/api/rfq', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: fd.get('name'),
+            phone: fd.get('phone'),
+            city: fd.get('city'),
+            notes: fd.get('notes'),
+            website_hp: fd.get('website_hp'),
+            items,
+            source,
+          }),
+        });
+        const data = await res.json();
+        statusEl.hidden = false;
+        if (!res.ok || !data.ok) {
+          statusEl.className = 'alert alert-error';
+          statusEl.textContent = data.error || 'Gagal mengirim RFQ.';
+        } else {
+          statusEl.className = 'alert alert-success';
+          statusEl.textContent = 'RFQ berhasil terkirim ke inbox tim! Kami akan segera menghubungi Anda.';
+          formEl.reset();
+          saveCart([]);
+        }
+      } catch {
+        statusEl.hidden = false;
+        statusEl.className = 'alert alert-error';
+        statusEl.textContent = 'Koneksi bermasalah. Coba kirim lewat WhatsApp.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    render();
+  })();
+</script>

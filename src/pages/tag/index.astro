@@ -1,0 +1,50 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import { getSafeMinTagIndexCount, getSettings, getTagsWithCount, isTagIndexable } from '../../lib/db';
+
+const settings = getSettings();
+const tags = getTagsWithCount(true);
+const minCount = getSafeMinTagIndexCount(settings);
+const indexableTags = tags.filter((t) => isTagIndexable(t, settings));
+---
+
+<PublicLayout
+  title={`Topik & Tag Katalog — ${settings.brand}`}
+  description="Daftar topik peralatan kandang, sistem closed house, dan kebutuhan peternakan."
+  path="/tag"
+  robots={indexableTags.length > 0 ? 'index,follow' : 'noindex,follow'}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <span>Topik</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Topik</div>
+          <h1>Semua Topik & Tag</h1>
+          <p>
+            Menampilkan {tags.length} topik aktif. Untuk mencegah thin content di mesin pencari, tag dengan kurang dari {minCount} produk otomatis diset <code>noindex,follow</code>.
+          </p>
+        </div>
+      </div>
+
+      {tags.length > 0 ? (
+        <div class="content-panel">
+          <div class="tag-row" style="margin-top:0;">
+            {tags.map((t) => (
+              <a class="tag-pill" href={`/tag/${t.slug}`}>
+                #{t.name} <span style="margin-left:6px;color:var(--muted);font-size:12px;">({t.product_count})</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div class="empty-state">Belum ada topik/tag yang terhubung ke produk terbit.</div>
+      )}
+    </div>
+  </section>
+</PublicLayout>

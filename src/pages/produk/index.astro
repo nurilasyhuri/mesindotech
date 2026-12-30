@@ -1,0 +1,143 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCategoriesWithCount, getSettings, listPublishedProducts } from '../../lib/db';
+import { absUrl, baseGraph } from '../../lib/seo';
+
+const settings = getSettings();
+const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const query = (Astro.url.searchParams.get('q') || '').trim();
+const sort = (Astro.url.searchParams.get('sort') || 'latest').trim();
+const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+
+const result = listPublishedProducts({ page, perPage: 12, query, sort });
+const categories = getCategoriesWithCount(true);
+
+const titleBase = query ? `Pencarian Produk "${query}" — ${settings.brand}` : `Katalog Peralatan Kandang — ${settings.brand}`;
+const title = result.page > 1 ? `${titleBase} (Halaman ${result.page})` : titleBase;
+const path = result.page > 1 ? `/produk?page=${result.page}` : '/produk';
+const robots = query ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';
+
+const { orgId, siteId, nodes } = baseGraph(settings);
+const pageUrl = absUrl(settings, path);
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    ...nodes,
+    {
+      '@type': 'ItemList',
+      '@id': `${pageUrl}#items`,
+      numberOfItems: result.items.length,
+      itemListElement: result.items.map((p, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: p.title,
+        url: absUrl(settings, `/produk/${p.slug}`),
+      })),
+    },
+    {
+      '@type': 'BreadcrumbList',
+      '@id': `${pageUrl}#breadcrumb`,
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Beranda', item: absUrl(settings, '/') },
+        { '@type': 'ListItem', position: 2, name: 'Produk', item: absUrl(settings, '/produk') },
+      ],
+    },
+    {
+      '@type': 'CollectionPage',
+      '@id': `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: title,
+      isPartOf: { '@id': siteId },
+      publisher: { '@id': orgId },
+      mainEntity: { '@id': `${pageUrl}#items` },
+      breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+      inLanguage: 'id-ID',
+    },
+  ],
+};
+---
+
+<PublicLayout
+  title={title}
+  description={`Jelajahi ${result.total} peralatan kandang ayam modern, konstruksi closed house, dan suku cadang dari ${settings.brand}.`}
+  path={path}
+  robots={robots}
+  jsonLd={jsonLd}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <span>Produk</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Katalog</div>
+          <h1>{query ? `Hasil "${query}"` : 'Katalog Peralatan Kandang'}</h1>
+          <p>Menampilkan {result.total} produk dan sistem peternakan modern.</p>
+        </div>
+      </div>
+
+      <div class="catalog-layout">
+        <aside class="sidebar-sticky">
+          <div class="sidebar-box">
+            <h2>Filter & Urutkan</h2>
+            <form action="/produk" method="get">
+              <div class="field">
+                <label for="catalog-q">Kata kunci</label>
+                <input id="catalog-q" class="input" type="search" name="q" value={query} placeholder="Cari model atau jenis..." />
+              </div>
+              <div class="field">
+                <label for="catalog-sort">Urutkan</label>
+                <select id="catalog-sort" class="select" name="sort">
+                  <option value="latest" selected={sort === 'latest'}>Terbaru</option>
+                  <option value="az" selected={sort === 'az'}>Nama A–Z</option>
+                  <option value="price_asc" selected={sort === 'price_asc'}>Harga Terendah</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" style="width:100%" type="submit">Terapkan</button>
+            </form>
+          </div>
+
+          <div class="sidebar-box">
+            <h2>Kategori</h2>
+            <ul class="sidebar-list">
+              <li><a href="/produk" aria-current="page">Semua Produk <span>{categories.reduce((a, b) => a + (b.product_count ?? 0), 0)}</span></a></li>
+              {categories.map((c) => (
+                <li>
+                  <a href={`/kategori/${c.slug}`}>{c.name} <span>{c.product_count ?? 0}</span></a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+
+        <div>
+          {result.items.length > 0 ? (
+            <div class="grid-products" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+              {result.items.map((product, i) => (
+                <ProductCard product={product} eager={i < 3} showRfqButton={settings.enable_rfq_cart === '1'} />
+              ))}
+            </div>
+          ) : (
+            <div class="empty-state">
+              <p>Tidak ada produk yang cocok dengan pencarian Anda.</p>
+              <a class="btn btn-outline btn-sm" href="/produk">Reset filter</a>
+            </div>
+          )}
+
+          <Pagination
+            page={result.page}
+            totalPages={result.totalPages}
+            baseUrl="/produk"
+            extraParams={{ q: query || undefined, sort: sort !== 'latest' ? sort : undefined }}
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

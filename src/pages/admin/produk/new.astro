@@ -1,0 +1,246 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { saveValidatedImageUpload } from '../../../lib/uploads';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+const categories = db.prepare('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+let errorMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+
+  const title = String(fd.get('title') || '').trim();
+  const slug = slugifyText(String(fd.get('slug') || '') || title);
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const location = String(fd.get('location') || 'Malang & Jawa Timur').trim();
+  const regionKey = slugifyText(location.split(',')[0] || 'malang') || 'malang';
+  const unit = String(fd.get('unit') || 'Unit').trim();
+  const minOrder = String(fd.get('min_order') || 'Sesuai proyek').trim();
+  const availability = String(fd.get('availability') || 'Konfirmasi stok').trim();
+  const priceMode = fd.get('price_mode') === 'fixed' ? 'fixed' : 'consult';
+  const priceRaw = Number.parseInt(String(fd.get('price_amount') || ''), 10);
+  const priceAmount = priceMode === 'fixed' && !Number.isNaN(priceRaw) && priceRaw > 0 ? priceRaw : null;
+  const priceLabel = String(fd.get('price_label') || 'Hubungi untuk harga').trim();
+  let imageUrl = String(fd.get('image') || '/images/hero-industrial.webp').trim();
+  const imageFit = fd.get('image_fit') === 'contain' ? 'contain' : 'cover';
+  const alt = String(fd.get('alt') || title).trim();
+  const summary = String(fd.get('summary') || '').trim();
+  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const internalNote = String(fd.get('internal_note') || '').trim();
+  const waMessage = String(fd.get('wa_message') || '').trim();
+  const seoTitle = String(fd.get('seo_title') || '').trim();
+  const seoDescription = String(fd.get('seo_description') || '').trim();
+  const status = fd.get('status') === 'published' ? 'published' : 'draft';
+  const tagsRaw = String(fd.get('tags') || '');
+
+  // Specs from lines "Label: Value"
+  const specs = String(fd.get('specs_lines') || '')
+    .split(/\r?\n/)
+    .map((line) => {
+      const idx = line.indexOf(':');
+      if (idx === -1) return null;
+      const label = line.slice(0, idx).trim();
+      const value = line.slice(idx + 1).trim();
+      return label && value ? { label, value } : null;
+    })
+    .filter(Boolean);
+
+  const checklist = String(fd.get('checklist_lines') || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const faq = String(fd.get('faq_lines') || '')
+    .split(/\r?\n/)
+    .map((line) => {
+      const idx = line.indexOf('|');
+      if (idx === -1) return null;
+      const q = line.slice(0, idx).trim();
+      const a = line.slice(idx + 1).trim();
+      return q && a ? { q, a } : null;
+    })
+    .filter(Boolean);
+
+  const file = fd.get('image_file');
+  if (file instanceof File && file.size > 0) {
+    const up = await saveValidatedImageUpload(file);
+    if (!up.ok) {
+      errorMsg = up.error;
+    } else {
+      imageUrl = up.url;
+    }
+  }
+
+  if (!errorMsg) {
+    if (title.length < 3 || !slug) {
+      errorMsg = 'Judul minimal 3 karakter.';
+    } else {
+      try {
+        const info = db
+          .prepare(
+            `INSERT INTO products (
+              slug, title, category_id, location, region_key, unit, min_order, availability,
+              price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+              specs_json, checklist_json, faq_json, internal_note, wa_message, seo_title, seo_description, status,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'), date('now'))`,
+          )
+          .run(
+            slug, title, categoryId, location, regionKey, unit, minOrder, availability,
+            priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult', priceAmount, priceLabel,
+            imageUrl, imageFit, alt, summary, bodyIntro,
+            JSON.stringify(specs), JSON.stringify(checklist), JSON.stringify(faq),
+            internalNote, waMessage, seoTitle, seoDescription, status,
+          );
+        const newId = Number(info.lastInsertRowid);
+        syncProductTags(newId, tagsRaw.split(','));
+        return Astro.redirect(`/admin/produk/${newId}?saved=1`, 302);
+      } catch (e) {
+        errorMsg = e instanceof Error && e.message.includes('UNIQUE')
+          ? `Slug "${slug}" sudah dipakai produk lain.`
+          : 'Gagal menyimpan produk.';
+      }
+    }
+  }
+}
+---
+
+<AdminLayout title="Tambah Produk">
+  <Fragment slot="actions">
+    <a class="btn" href="/admin/produk">← Kembali</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+
+  <form method="post" enctype="multipart/form-data" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="p-title">Judul Produk *</label>
+        <input id="p-title" class="input" type="text" name="title" required placeholder="Contoh: Layer Cages Type H Closed House Malang" />
+      </div>
+      <div class="field">
+        <label for="p-slug">Slug URL (opsional)</label>
+        <input id="p-slug" class="input" type="text" name="slug" placeholder="Otomatis dari judul jika dikosongkan" />
+      </div>
+      <div class="field">
+        <label for="p-cat">Kategori</label>
+        <select id="p-cat" class="select" name="category_id">
+          <option value="">-- Pilih kategori --</option>
+          {categories.map((c) => <option value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-status">Status Publikasi</label>
+        <select id="p-status" class="select" name="status">
+          <option value="draft">Draft (tidak tampil publik)</option>
+          <option value="published">Published (tampil & masuk sitemap)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-loc">Area Layanan / Kota</label>
+        <input id="p-loc" class="input" type="text" name="location" value="Malang & Jawa Timur" />
+      </div>
+      <div class="field">
+        <label for="p-unit">Satuan / Minimal Order / Ketersediaan</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <input class="input" type="text" name="unit" value="Unit" aria-label="Satuan" />
+          <input class="input" type="text" name="min_order" value="Sesuai proyek" aria-label="Min order" />
+          <input class="input" type="text" name="availability" value="Konfirmasi stok" aria-label="Ketersediaan" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="p-price-mode">Mode Harga (memengaruhi schema JSON-LD)</label>
+        <select id="p-price-mode" class="select" name="price_mode">
+          <option value="consult">Konsultasi (WebPage schema aman)</option>
+          <option value="fixed">Harga Numerik (Product + Offer schema)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-price">Nominal Harga (IDR) / Label</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input id="p-price" class="input" type="number" name="price_amount" min="0" placeholder="Contoh: 4500000" />
+          <input class="input" type="text" name="price_label" value="Hubungi untuk harga" aria-label="Label harga" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="p-img">URL Gambar (lokal atau HTTPS)</label>
+        <input id="p-img" class="input" type="text" name="image" value="/images/hero-industrial.webp" />
+      </div>
+      <div class="field">
+        <label for="p-file">Atau Upload Gambar (JPG/PNG/WebP, maks 3 MB)</label>
+        <input id="p-file" class="input" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="field">
+        <label for="p-fit">Mode Crop Gambar</label>
+        <select id="p-fit" class="select" name="image_fit">
+          <option value="cover">Cover (foto gedung/kandang)</option>
+          <option value="contain">Contain (cutout mesin/alat)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-alt">Alt Text Gambar</label>
+        <input id="p-alt" class="input" type="text" name="alt" />
+      </div>
+
+      <div class="field form-col-full">
+        <label for="p-tags">Tags (pisahkan dengan koma)</label>
+        <input id="p-tags" class="input" type="text" name="tags" placeholder="closed house, layer, malang, peralatan kandang" />
+      </div>
+
+      <div class="field form-col-full">
+        <label for="p-summary">Ringkasan Singkat (tampil di kartu & hero detail)</label>
+        <textarea id="p-summary" class="textarea" name="summary"></textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="p-body">Paragraf Teknis Utama</label>
+        <textarea id="p-body" class="textarea" name="body_intro"></textarea>
+      </div>
+
+      <div class="field form-col-full">
+        <label for="p-specs">Tabel Spesifikasi (1 baris per item: <code>Label: Nilai</code>)</label>
+        <textarea id="p-specs" class="textarea textarea-mono" name="specs_lines" placeholder="Tipe sistem: Closed house otomatis&#10;Material: Galvanis&#10;Garansi: Sesuai penawaran"></textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="p-check">Checklist Persiapan Sebelum Konsultasi (1 baris per poin)</label>
+        <textarea id="p-check" class="textarea" name="checklist_lines" placeholder="Siapkan ukuran lahan/gedung&#10;Tentukan target populasi ekor"></textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="p-faq">FAQ (1 baris per item: <code>Pertanyaan | Jawaban</code>)</label>
+        <textarea id="p-faq" class="textarea textarea-mono" name="faq_lines" placeholder="Apakah termasuk instalasi? | Ya, dapat disesuaikan dalam penawaran tertulis."></textarea>
+      </div>
+
+      <div class="field">
+        <label for="p-seo-title">SEO Title (opsional)</label>
+        <input id="p-seo-title" class="input" type="text" name="seo_title" />
+      </div>
+      <div class="field">
+        <label for="p-seo-desc">Meta Description (opsional)</label>
+        <input id="p-seo-desc" class="input" type="text" name="seo_description" />
+      </div>
+      <div class="field form-col-full">
+        <label for="p-wa">Custom Pesan WhatsApp (opsional)</label>
+        <input id="p-wa" class="input" type="text" name="wa_message" placeholder="Kosongkan untuk generate otomatis dari judul + lokasi" />
+      </div>
+      <div class="field form-col-full">
+        <label for="p-note">Catatan Internal Pengelola (TIDAK pernah dirender ke HTML publik)</label>
+        <textarea id="p-note" class="textarea" name="internal_note" placeholder="Catatan sumber harga, status foto, atau follow-up tim..."></textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:18px;display:flex;gap:10px;">
+      <button class="btn btn-primary" type="submit">Simpan Produk</button>
+      <a class="btn" href="/admin/produk">Batal</a>
+    </div>
+  </form>
+</AdminLayout>

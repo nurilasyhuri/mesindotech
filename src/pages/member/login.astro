@@ -1,0 +1,98 @@
+---
+import { Font } from 'astro:assets';
+import '../../styles/admin.css';
+import {
+  clearFailedLogins,
+  createSession,
+  findUserByEmail,
+  isRateLimited,
+  recordFailedLogin,
+  safeNextMemberPath,
+  setMemberSessionCookie,
+  verifyPassword,
+} from '../../lib/auth';
+import { getSettings } from '../../lib/db';
+
+const settings = getSettings();
+const nextTarget = safeNextMemberPath(Astro.url.searchParams.get('next'));
+
+if (Astro.locals.memberUser) {
+  return Astro.redirect(nextTarget, 302);
+}
+
+let errorMsg = '';
+let emailVal = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  emailVal = String(fd.get('email') || '').trim().toLowerCase();
+  const password = String(fd.get('password') || '');
+  const clientIp = Astro.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const rateKey = `member:${clientIp}:${emailVal}`;
+
+  if (isRateLimited(rateKey)) {
+    errorMsg = 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.';
+  } else {
+    const user = findUserByEmail(emailVal);
+    if (!user || user.role !== 'member' || !verifyPassword(password, user.password_hash)) {
+      recordFailedLogin(rateKey);
+      errorMsg = 'Email atau password member tidak sesuai.';
+    } else if (user.status === 'pending') {
+      errorMsg = 'Akun Anda masih menunggu persetujuan admin.';
+    } else if (user.status === 'suspended') {
+      errorMsg = 'Akun Anda sedang dinonaktifkan. Hubungi tim admin.';
+    } else {
+      clearFailedLogins(rateKey);
+      const sess = createSession(user.id);
+      const isHttps = Astro.url.protocol === 'https:' || Astro.request.headers.get('x-forwarded-proto') === 'https';
+      setMemberSessionCookie(Astro.cookies, sess.rawToken, isHttps);
+      return Astro.redirect(nextTarget, 302);
+    }
+  }
+}
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Login Kontributor — {settings.brand}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <Font cssVariable="--font-sans-face" preload />
+    <style>
+      :root { --brand: #c2410c; --brand-hover: #9a3412; }
+      .login-page { background: linear-gradient(160deg, #020617 0%, #1e293b 100%); }
+    </style>
+  </head>
+  <body class="login-page">
+    <main class="login-card">
+      <h1>Login Kontributor / Magang</h1>
+      <p>{settings.brand} · Area input draft artikel & produk</p>
+
+      {errorMsg && <div class="alert alert-err" role="alert">{errorMsg}</div>}
+
+      <form method="post">
+        <div class="field" style="margin-bottom:14px;">
+          <label for="m-email">Email</label>
+          <input id="m-email" class="input" type="email" name="email" required autocomplete="username" value={emailVal} />
+        </div>
+        <div class="field" style="margin-bottom:18px;">
+          <label for="m-pw">Password</label>
+          <input id="m-pw" class="input" type="password" name="password" required autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary" style="width:100%;min-height:42px;" type="submit">Masuk Portal Kontributor</button>
+      </form>
+
+      <div style="margin-top:16px;display:flex;justify-content:space-between;font-size:13px;">
+        {settings.allow_member_register === '1' ? (
+          <a href="/member/register">Daftar akun kontributor</a>
+        ) : (
+          <span style="color:#64748b;">Akun dibuat oleh Admin</span>
+        )}
+        <a href="/">← Website</a>
+      </div>
+    </main>
+  </body>
+</html>

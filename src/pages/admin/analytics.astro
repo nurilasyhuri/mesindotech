@@ -1,0 +1,95 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getDb } from '../../lib/db';
+
+const db = getDb();
+const counts = db
+  .prepare("SELECT event_name, COUNT(*) AS cnt FROM analytics_events GROUP BY event_name")
+  .all() as { event_name: string; cnt: number }[];
+const map = new Map(counts.map((r) => [r.event_name, Number(r.cnt)]));
+
+const bySource = db
+  .prepare(
+    `SELECT source, COUNT(*) AS cnt
+     FROM analytics_events
+     GROUP BY source
+     ORDER BY cnt DESC
+     LIMIT 12`,
+  )
+  .all() as { source: string; cnt: number }[];
+
+const recent = db
+  .prepare('SELECT id, event_name, page_path, source, label, created_at FROM analytics_events ORDER BY id DESC LIMIT 40')
+  .all() as { id: number; event_name: string; page_path: string; source: string; label: string; created_at: string }[];
+---
+
+<AdminLayout title="Analytics & AI Referral">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Klik WhatsApp</div>
+      <div class="kpi-value">{map.get('whatsapp_click') || 0}</div>
+      <div class="kpi-note">Total CTA WA terklik</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Tambah ke RFQ Cart</div>
+      <div class="kpi-value">{map.get('rfq_add') || 0}</div>
+      <div class="kpi-note">{map.get('rfq_drawer_open') || 0} kali drawer dibuka</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">RFQ Terkirim</div>
+      <div class="kpi-value">{map.get('rfq_submit') || 0}</div>
+      <div class="kpi-note"><a href="/admin/pesan">Lihat inbox →</a></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">AI Referral Landing</div>
+      <div class="kpi-value">{map.get('ai_referral_landing') || 0}</div>
+      <div class="kpi-note">ChatGPT/Perplexity/Claude/Gemini</div>
+    </div>
+  </div>
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head"><h2>Sumber Trafik & Atribusi</h2></div>
+      {bySource.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Belum ada event tercatat. Coba klik tombol + RFQ atau WhatsApp di website publik.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Sumber</th><th class="num">Event</th></tr></thead>
+            <tbody>
+              {bySource.map((r) => (
+                <tr>
+                  <td><strong>{r.source}</strong></td>
+                  <td class="num">{r.cnt}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Event Terbaru</h2></div>
+      {recent.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Belum ada aktivitas.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Waktu</th><th>Event</th><th>Sumber</th><th>Halaman / Label</th></tr></thead>
+            <tbody>
+              {recent.map((e) => (
+                <tr>
+                  <td style="white-space:nowrap;">{e.created_at.slice(5, 16)}</td>
+                  <td><span class="badge badge-ok">{e.event_name}</span></td>
+                  <td>{e.source}</td>
+                  <td><small>{e.label || e.page_path}</small></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+</AdminLayout>

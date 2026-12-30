@@ -1,0 +1,78 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getSettings, saveSettings } from '../../../lib/db';
+import { baseGraph } from '../../../lib/seo';
+
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  saveSettings({
+    schema_org_type: fd.get('schema_org_type') === 'LocalBusiness' ? 'LocalBusiness' : 'Organization',
+    schema_legal_name: String(fd.get('schema_legal_name') || '').trim(),
+    schema_price_currency: String(fd.get('schema_price_currency') || 'IDR').trim().toUpperCase().slice(0, 3) || 'IDR',
+    schema_area_served: String(fd.get('schema_area_served') || 'ID').trim(),
+    schema_contact_type: String(fd.get('schema_contact_type') || 'sales').trim(),
+    schema_same_as: String(fd.get('schema_same_as') || '').trim(),
+  });
+  flashMsg = 'Data Schema global berhasil diperbarui. Seluruh JSON-LD publik langsung sinkron.';
+}
+
+const settings = getSettings();
+const previewOrg = JSON.stringify({ '@context': 'https://schema.org', '@graph': baseGraph(settings).nodes }, null, 2);
+---
+
+<AdminLayout title="Data Schema Global">
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="two-col-admin">
+    <form method="post" class="panel">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <div class="panel-head"><h2>Identitas Entitas JSON-LD</h2></div>
+
+      <div class="field" style="margin-bottom:12px;">
+        <label for="ds-type">Tipe Entitas</label>
+        <select id="ds-type" class="select" name="schema_org_type">
+          <option value="Organization" selected={settings.schema_org_type === 'Organization'}>Organization</option>
+          <option value="LocalBusiness" selected={settings.schema_org_type === 'LocalBusiness'}>LocalBusiness</option>
+        </select>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="ds-legal">Nama Legal (opsional, misal PT ...)</label>
+        <input id="ds-legal" class="input" type="text" name="schema_legal_name" value={settings.schema_legal_name} placeholder="Kosongkan jika belum ada badan hukum" />
+      </div>
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="field">
+          <label for="ds-curr">Mata Uang Offer</label>
+          <input id="ds-curr" class="input" type="text" name="schema_price_currency" value={settings.schema_price_currency} maxlength="3" />
+        </div>
+        <div class="field">
+          <label for="ds-area">Area Served</label>
+          <input id="ds-area" class="input" type="text" name="schema_area_served" value={settings.schema_area_served} placeholder="ID" />
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="ds-ct">Contact Type</label>
+        <input id="ds-ct" class="input" type="text" name="schema_contact_type" value={settings.schema_contact_type} placeholder="sales" />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="ds-same">Profil Resmi sameAs (1 URL https:// per baris)</label>
+        <textarea id="ds-same" class="textarea textarea-mono" name="schema_same_as" placeholder="https://www.instagram.com/akunanda&#10;https://www.youtube.com/@akunanda">{settings.schema_same_as}</textarea>
+      </div>
+      <button class="btn btn-primary" type="submit">Simpan Data Schema</button>
+    </form>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Preview Output JSON-LD Global</h2></div>
+      <p style="color:var(--muted);margin-top:0;font-size:13px;">
+        Brand, email, alamat, dan WhatsApp otomatis diambil dari <a href="/admin/settings">Pengaturan Situs</a>.
+      </p>
+      <pre style="margin:0;padding:14px;background:#f9fafb;border:1px solid var(--line);border-radius:8px;overflow:auto;font-size:12.5px;">{previewOrg}</pre>
+    </section>
+  </div>
+</AdminLayout>

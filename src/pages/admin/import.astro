@@ -1,0 +1,178 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { commitImportRows, parseImportPayload, validateImportItems, type ParsedImportRow } from '../../lib/importer';
+
+const csrfToken = Astro.locals.csrfToken || '';
+let format: 'json' | 'csv' = 'json';
+let rawText = '';
+let duplicateMode: 'skip' | 'update' = 'skip';
+let errorMsg = '';
+let previewRows: ParsedImportRow[] | null = null;
+let commitResult: { inserted: number; updated: number; skipped: number; failed: number } | null = null;
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const mode = String(fd.get('mode') || 'preview');
+  format = fd.get('format') === 'csv' ? 'csv' : 'json';
+  duplicateMode = fd.get('duplicate_mode') === 'update' ? 'update' : 'skip';
+  rawText = String(fd.get('payload') || '');
+
+  const file = fd.get('import_file');
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) {
+      errorMsg = 'File import maksimal 2 MB.';
+    } else {
+      rawText = await file.text();
+      if (file.name.toLowerCase().endsWith('.csv')) format = 'csv';
+      else if (file.name.toLowerCase().endsWith('.json')) format = 'json';
+    }
+  }
+
+  if (!errorMsg) {
+    const parsed = parseImportPayload(rawText, format);
+    if (parsed.error) {
+      errorMsg = parsed.error;
+    } else {
+      const validated = validateImportItems(parsed.items);
+      if (mode === 'commit') {
+        commitResult = commitImportRows(validated, duplicateMode);
+        previewRows = null;
+        rawText = '';
+      } else {
+        previewRows = validated;
+      }
+    }
+  }
+}
+
+const sampleJson = JSON.stringify(
+  [
+    {
+      title: 'Kandang Closed House Layer 10.000 Ekor Malang',
+      category_slug: 'bangunan',
+      location: 'Kab. Malang',
+      price_mode: 'consult',
+      image: '/images/products/bangunan-layer-h-frame.webp',
+      summary: 'Perencanaan dan konstruksi kandang ayam petelur closed house kapasitas 10.000 ekor untuk area Malang.',
+      specs: [
+        { label: 'Sistem', value: 'Closed house Layer Type H' },
+        { label: 'Wilayah', value: 'Kab. Malang & Jawa Timur' },
+      ],
+      checklist: ['Siapkan ukuran lahan bersih', 'Tentukan jadwal survei lokasi'],
+      faq: [{ q: 'Apakah termasuk instalasi?', a: 'Cakupan struktur dan instalasi dikonfirmasi dalam RAB tertulis.' }],
+      tags: ['closed house', 'layer', 'malang'],
+      status: 'draft',
+    },
+  ],
+  null,
+  2,
+);
+---
+
+<AdminLayout title="Bulk Import pSEO">
+  <Fragment slot="actions">
+    <a class="btn" href="/admin/produk">Daftar Produk</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+  {commitResult && (
+    <div class="alert alert-ok">
+      <strong>Import selesai:</strong> {commitResult.inserted} baru, {commitResult.updated} diperbarui, {commitResult.skipped} dilewati, {commitResult.failed} gagal validasi.
+    </div>
+  )}
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Upload atau Paste Batch JSON / CSV</h2>
+    </div>
+    <p style="color:var(--muted);margin-top:0;">
+      Gunakan fitur ini untuk membuat puluhan halaman katalog pSEO (misal topik × kota) sekaligus. Selalu jalankan <strong>Dry-Run Preview</strong> sebelum menyimpan.
+    </p>
+
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value={csrfToken} />
+
+      <div class="form-grid" style="margin-bottom:14px;">
+        <div class="field">
+          <label for="imp-fmt">Format</label>
+          <select id="imp-fmt" class="select" name="format">
+            <option value="json" selected={format === 'json'}>JSON Array (mendukung specs, checklist, FAQ, tags)</option>
+            <option value="csv" selected={format === 'csv'}>CSV (header row, tag pisahkan dengan |)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="imp-dup">Jika slug sudah ada</label>
+          <select id="imp-dup" class="select" name="duplicate_mode">
+            <option value="skip" selected={duplicateMode === 'skip'}>Lewati (skip)</option>
+            <option value="update" selected={duplicateMode === 'update'}>Timpa / Perbarui (update)</option>
+          </select>
+        </div>
+        <div class="field form-col-full">
+          <label for="imp-file">Upload file (.json / .csv, maks 2 MB)</label>
+          <input id="imp-file" class="input" type="file" name="import_file" accept=".json,.csv,application/json,text/csv" />
+        </div>
+        <div class="field form-col-full">
+          <label for="imp-payload">Atau paste data langsung</label>
+          <textarea id="imp-payload" class="textarea textarea-mono" name="payload" placeholder={sampleJson}>{rawText}</textarea>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" type="submit" name="mode" value="preview">Dry-Run Preview</button>
+        <button class="btn" type="submit" name="mode" value="commit">Simpan ke Database</button>
+      </div>
+    </form>
+  </div>
+
+  {previewRows && (
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Hasil Dry-Run Preview ({previewRows.length} baris)</h2>
+        <span class="badge badge-ok">{previewRows.filter((r) => r.ok).length} valid</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Judul & Slug</th>
+              <th>Kategori</th>
+              <th>Harga / Mode</th>
+              <th>Status</th>
+              <th>Hasil Validasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {previewRows.map((r) => (
+              <tr>
+                <td>{r.index}</td>
+                <td>
+                  {r.data ? (
+                    <><strong>{r.data.title}</strong><br /><small style="color:var(--muted);">/produk/{r.data.slug}</small></>
+                  ) : '-'}
+                </td>
+                <td>{r.data?.category_slug || '-'}</td>
+                <td>{r.data ? `${r.data.price_mode}${r.data.price_amount ? ` (${r.data.price_amount})` : ''}` : '-'}</td>
+                <td>{r.data?.status || '-'}</td>
+                <td>
+                  {!r.ok ? (
+                    <span class="badge badge-err">{r.error}</span>
+                  ) : r.exists ? (
+                    <span class="badge badge-warn">Sudah ada ({duplicateMode})</span>
+                  ) : (
+                    <span class="badge badge-ok">Siap ditambah</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</AdminLayout>

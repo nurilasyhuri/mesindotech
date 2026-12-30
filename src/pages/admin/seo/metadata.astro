@@ -1,0 +1,87 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { auditMetadata } from '../../../lib/seo-audit';
+
+const onlyIssues = Astro.url.searchParams.get('filter') === 'issues';
+const result = auditMetadata();
+const rows = onlyIssues ? result.rows.filter((r) => r.issues.length > 0) : result.rows;
+---
+
+<AdminLayout title="Audit Metadata">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Halaman Dicek</div>
+      <div class="kpi-value">{result.rows.length}</div>
+      <div class="kpi-note">Produk & Artikel</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Perlu Perbaikan</div>
+      <div class="kpi-value">{result.withIssues}</div>
+      <div class="kpi-note">Cek panjang, alt, atau duplikat</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Title Duplikat</div>
+      <div class="kpi-value">{result.dupTitles}</div>
+      <div class="kpi-note">Baris dengan title kembar</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Description Duplikat</div>
+      <div class="kpi-value">{result.dupDescs}</div>
+      <div class="kpi-note">Baris dengan deskripsi kembar</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Laporan Audit Title, Meta Description & Alt Text</h2>
+      <div class="inline-actions">
+        <a class:list={['btn btn-sm', !onlyIssues && 'btn-primary']} href="/admin/seo/metadata">Semua ({result.rows.length})</a>
+        <a class:list={['btn btn-sm', onlyIssues && 'btn-primary']} href="/admin/seo/metadata?filter=issues">Bermasalah ({result.withIssues})</a>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tipe</th>
+            <th>Halaman & Meta</th>
+            <th class="num">Title</th>
+            <th class="num">Desc</th>
+            <th>Temuan</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Tidak ada temuan metadata pada filter ini.</td></tr>
+          ) : (
+            rows.map((r) => (
+              <tr>
+                <td><span class="badge badge-muted">{r.kind}</span></td>
+                <td>
+                  <strong>{r.effectiveTitle}</strong><br />
+                  <small style="color:var(--muted);">{r.effectiveDesc.slice(0, 110)}{r.effectiveDesc.length > 110 ? '…' : ''}</small>
+                </td>
+                <td class="num">{r.titleLen}</td>
+                <td class="num">{r.descLen}</td>
+                <td>
+                  {r.issues.length === 0 ? (
+                    <span class="badge badge-ok">OK</span>
+                  ) : (
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                      {r.issues.map((iss) => <span class="badge badge-warn">{iss}</span>)}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  <a class="btn btn-sm" href={`/admin/${r.kind}/${r.id}`}>Edit</a>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</AdminLayout>

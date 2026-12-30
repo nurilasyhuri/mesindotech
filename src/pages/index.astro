@@ -1,0 +1,207 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { getCategoriesWithCount, getDb, getSettings, listPublishedArticles, safeImageUrl, type ProductRow } from '../lib/db';
+import { absUrl, baseGraph } from '../lib/seo';
+
+const settings = getSettings();
+const db = getDb();
+const latestProducts = db
+  .prepare(
+    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'published'
+     ORDER BY CASE WHEN c.slug = 'sparepart-motor' THEN 1 ELSE 0 END, p.id ASC
+     LIMIT 8`,
+  )
+  .all() as unknown as ProductRow[];
+const categories = getCategoriesWithCount(true);
+const { items: latestArticles } = listPublishedArticles({ perPage: 3 });
+
+const { orgId, siteId, nodes } = baseGraph(settings);
+const homeUrl = absUrl(settings, '/');
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    ...nodes,
+    {
+      '@type': 'ItemList',
+      '@id': `${homeUrl}#products`,
+      numberOfItems: latestProducts.length,
+      itemListElement: latestProducts.map((p, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: p.title,
+        url: absUrl(settings, `/produk/${p.slug}`),
+      })),
+    },
+    {
+      '@type': 'ItemList',
+      '@id': `${homeUrl}#categories`,
+      numberOfItems: categories.length,
+      itemListElement: categories.map((c, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: c.name,
+        url: absUrl(settings, `/kategori/${c.slug}`),
+      })),
+    },
+    {
+      '@type': 'WebPage',
+      '@id': `${homeUrl}#webpage`,
+      url: homeUrl,
+      name: `${settings.brand} | ${settings.tagline}`,
+      description: settings.hero_subtitle,
+      isPartOf: { '@id': siteId },
+      publisher: { '@id': orgId },
+      inLanguage: 'id-ID',
+      mainEntity: [{ '@id': `${homeUrl}#products` }, { '@id': `${homeUrl}#categories` }],
+    },
+  ],
+};
+---
+
+<PublicLayout
+  title={`${settings.brand} — ${settings.tagline}`}
+  description={settings.hero_subtitle}
+  path="/"
+  jsonLd={jsonLd}
+>
+  <section class="hero-section">
+    <div class="container">
+      <div class="hero-card">
+        <div class="hero-copy">
+          <div class="hero-badge">{settings.hero_badge}</div>
+          <h1>{settings.hero_title}</h1>
+          <p>{settings.hero_subtitle}</p>
+          <div class="hero-cta-row">
+            <a class="btn btn-gold btn-lg" href="/produk">Lihat Katalog Produk</a>
+            <a class="btn btn-outline-light btn-lg" href="/kontak">Konsultasi Proyek</a>
+          </div>
+        </div>
+        <div class="hero-media-stage">
+          <div class="hero-photo-frame">
+            <img
+              src="/images/hero-home-bg.webp"
+              alt="Fasilitas workshop repair, rewinding dan balancing PT Mesindo Teknisia"
+              loading="eager"
+              fetchpriority="high"
+              width="720"
+              height="480"
+            />
+            <div class="hero-photo-caption">
+              <span class="hero-caption-dot" aria-hidden="true"></span>
+              <span>{settings.pilot_region} · ISO 9001:2015 · IEEE · EASA</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {settings.enable_trust_strip === '1' && (
+    <section class="trust-band" aria-label="Alur Kerja & Standar Engineering">
+      <div class="container">
+        <div class="trust-grid">
+          <div class="trust-card">
+            <span class="trust-num">01</span>
+            <h3>Inspection & Testing</h3>
+            <p>Analisa awal nameplate, Megger, PI, surge test, dan kondisi mekanikal.</p>
+          </div>
+          <div class="trust-card">
+            <span class="trust-num">02</span>
+            <h3>RFQ Multi-Item</h3>
+            <p>Kumpulkan beberapa layanan atau sparepart untuk satu penawaran resmi.</p>
+          </div>
+          <div class="trust-card">
+            <span class="trust-num">03</span>
+            <h3>Rewinding & Overhaul</h3>
+            <p>Pengerjaan VPI Class H, balancing 150 ton, dan CNC machining presisi.</p>
+          </div>
+          <div class="trust-card">
+            <span class="trust-num">04</span>
+            <h3>Test Bench & Garansi</h3>
+            <p>Laporan hasil uji resmi dan garansi pekerjaan sesuai kontrak tertulis.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <section id="products" class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Layanan & Sparepart</div>
+          <h2>Katalog Jasa Industri & Suku Cadang</h2>
+          <p>Repair, rewinding, overhaul, balancing, machining, marine engineering, dan material motor listrik.</p>
+        </div>
+        <a class="section-link" href="/produk">Lihat semua layanan →</a>
+      </div>
+
+      {latestProducts.length > 0 ? (
+        <div class="grid-products">
+          {latestProducts.map((product) => (
+            <ProductCard product={product} eager={true} showRfqButton={settings.enable_rfq_cart === '1'} />
+          ))}
+        </div>
+      ) : (
+        <div class="empty-state">Belum ada produk yang diterbitkan. Tambahkan lewat panel admin.</div>
+      )}
+    </div>
+  </section>
+
+  <section id="categories" class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Divisi</div>
+          <h2>Kategori Layanan & Produk</h2>
+          <p>Telusuri solusi engineering PT Mesindo Teknisia sesuai kebutuhan pabrik atau armada Anda.</p>
+        </div>
+        <a class="section-link" href="/kategori">Semua kategori →</a>
+      </div>
+
+      <div class="grid-categories">
+        {categories.map((cat) => (
+          <a class="category-tile" href={`/kategori/${cat.slug}`}>
+            <h3>{cat.name}</h3>
+            <p>{cat.short_desc}</p>
+            <span class="badge-count">{cat.product_count ?? 0} produk</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {latestArticles.length > 0 && (
+    <section id="articles" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Panduan Engineering</div>
+            <h2>Artikel & Referensi Teknis</h2>
+            <p>Pembahasan rewinding HV/LV, dynamic balancing, machining, transformer, dan overhaul industri.</p>
+          </div>
+          <a class="section-link" href="/artikel">Semua panduan →</a>
+        </div>
+
+        <div class="grid-articles">
+          {latestArticles.map((art) => (
+            <article class="article-card">
+              <a href={`/artikel/${art.slug}`}>
+                <img class="article-thumb" src={safeImageUrl(art.image)} alt={art.alt || art.title} loading="eager" width="480" height="300" />
+              </a>
+              <div class="article-body">
+                {art.category_name && <div class="card-meta">{art.category_name} · {art.read_time}</div>}
+                <h3><a href={`/artikel/${art.slug}`}>{art.title}</a></h3>
+                <p>{art.excerpt}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+</PublicLayout>

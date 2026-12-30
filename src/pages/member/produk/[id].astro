@@ -1,0 +1,164 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, getProductTags, slugifyText, syncProductTags, type CategoryRow, type ProductRow } from '../../../lib/db';
+import { saveValidatedImageUpload } from '../../../lib/uploads';
+
+const id = Number.parseInt(Astro.params.id || '', 10);
+if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+let flashMsg = Astro.url.searchParams.get('saved') === '1' ? 'Pengajuan disimpan (status draft menunggu review admin).' : '';
+let flashType: 'ok' | 'err' = 'ok';
+
+// Ownership check BEFORE any read/write
+const existing = db
+  .prepare('SELECT * FROM products WHERE id = ? AND owner_id = ?')
+  .get(id, member.id) as unknown as ProductRow | undefined;
+if (!existing) {
+  return new Response('Listing tidak ditemukan atau bukan milik akun Anda.', { status: 404 });
+}
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  if (fd.get('action') === 'delete') {
+    db.prepare('DELETE FROM products WHERE id = ? AND owner_id = ?').run(id, member.id);
+    return Astro.redirect('/member/produk', 302);
+  }
+
+  const title = String(fd.get('title') || '').trim();
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const location = String(fd.get('location') || existing.location).trim();
+  const unit = String(fd.get('unit') || existing.unit).trim();
+  const priceMode = fd.get('price_mode') === 'fixed' ? 'fixed' : 'consult';
+  const priceRaw = Number.parseInt(String(fd.get('price_amount') || ''), 10);
+  const priceAmount = priceMode === 'fixed' && !Number.isNaN(priceRaw) && priceRaw > 0 ? priceRaw : null;
+  const summary = String(fd.get('summary') || '').trim();
+  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const tagsRaw = String(fd.get('tags') || '');
+  let imageUrl = existing.image;
+
+  const file = fd.get('image_file');
+  if (file instanceof File && file.size > 0) {
+    const up = await saveValidatedImageUpload(file);
+    if (!up.ok) {
+      flashType = 'err';
+      flashMsg = up.error;
+    } else imageUrl = up.url;
+  }
+
+  if (flashType !== 'err' && title.length >= 3) {
+    // Member edits reset status to 'draft' so admin re-approves changes before going live
+    db.prepare(
+      `UPDATE products SET
+        title = ?, category_id = ?, location = ?, region_key = ?, unit = ?,
+        price_mode = ?, price_amount = ?, image = ?, alt = ?, summary = ?, body_intro = ?,
+        status = 'draft', updated_at = date('now')
+       WHERE id = ? AND owner_id = ?`,
+    ).run(
+      title,
+      categoryId,
+      location,
+      slugifyText(location.split(',')[0] || 'nasional') || 'nasional',
+      unit,
+      priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
+      priceAmount,
+      imageUrl,
+      title,
+      summary,
+      bodyIntro,
+      id,
+      member.id,
+    );
+    syncProductTags(id, tagsRaw.split(','));
+    flashMsg = 'Perubahan disimpan dan masuk antrean review admin (draft).';
+  }
+}
+
+const product = db.prepare('SELECT * FROM products WHERE id = ? AND owner_id = ?').get(id, member.id) as unknown as ProductRow;
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+const tags = getProductTags(product.id);
+---
+
+<MemberLayout title="Edit Listing Saya">
+  <Fragment slot="actions">
+    <a class="btn" href="/member/produk">← Kembali</a>
+  </Fragment>
+
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  {product.review_note?.trim() && product.status === 'draft' && (
+    <div class="alert alert-err">
+      <strong>Catatan Revisi dari Admin:</strong> {product.review_note}
+    </div>
+  )}
+
+  <form method="post" enctype="multipart/form-data" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field">
+        <label for="mp-title">Judul Produk / Jasa *</label>
+        <input id="mp-title" class="input" type="text" name="title" required value={product.title} />
+      </div>
+      <div class="field">
+        <label for="mp-cat">Kategori</label>
+        <select id="mp-cat" class="select" name="category_id">
+          <option value="">-- Pilih kategori --</option>
+          {categories.map((c) => <option value={c.id} selected={product.category_id === c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="mp-loc">Lokasi</label>
+        <input id="mp-loc" class="input" type="text" name="location" value={product.location} />
+      </div>
+      <div class="field">
+        <label for="mp-unit">Satuan</label>
+        <input id="mp-unit" class="input" type="text" name="unit" value={product.unit} />
+      </div>
+      <div class="field">
+        <label for="mp-pm">Mode Harga</label>
+        <select id="mp-pm" class="select" name="price_mode">
+          <option value="consult" selected={product.price_mode === 'consult'}>Minta Penawaran</option>
+          <option value="fixed" selected={product.price_mode === 'fixed'}>Harga Tetap (IDR)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mp-pa">Nominal Harga (IDR)</label>
+        <input id="mp-pa" class="input" type="number" name="price_amount" min="0" value={product.price_amount ?? ''} />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-img">Ganti Foto (opsional, JPG/PNG/WebP maks 3 MB)</label>
+        <input id="mp-img" class="input" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-tags">Tags (pisahkan koma)</label>
+        <input id="mp-tags" class="input" type="text" name="tags" value={tags.map((t) => t.name).join(', ')} />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-sum">Ringkasan Singkat *</label>
+        <textarea id="mp-sum" class="textarea" name="summary" required>{product.summary}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-body">Detail Teknis</label>
+        <textarea id="mp-body" class="textarea" name="body_intro">{product.body_intro}</textarea>
+      </div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:10px;">
+      <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
+      <a class="btn" href="/member/produk">Batal</a>
+    </div>
+  </form>
+
+  <form method="post" onsubmit="return confirm('Hapus listing ini permanen?');" class="panel" style="display:flex;justify-content:space-between;align-items:center;">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <input type="hidden" name="action" value="delete" />
+    <span style="color:var(--muted);font-size:13.5px;">Hapus permanen listing milik Anda.</span>
+    <button class="btn btn-danger" type="submit">Hapus Listing</button>
+  </form>
+</MemberLayout>

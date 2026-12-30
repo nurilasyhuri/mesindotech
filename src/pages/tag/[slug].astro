@@ -1,0 +1,67 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getDb, getSettings, isTagIndexable, listPublishedProducts, type TagRow } from '../../lib/db';
+
+const slug = Astro.params.slug || '';
+const db = getDb();
+const tag = db
+  .prepare(
+    `SELECT t.*, COUNT(p.id) AS product_count
+     FROM tags t
+     LEFT JOIN product_tags pt ON pt.tag_id = t.id
+     LEFT JOIN products p ON p.id = pt.product_id AND p.status = 'published'
+     WHERE t.slug = ?
+     GROUP BY t.id`,
+  )
+  .get(slug) as TagRow | undefined;
+
+if (!tag) return new Response('Topik tidak ditemukan', { status: 404 });
+
+const settings = getSettings();
+const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+const result = listPublishedProducts({ page, perPage: 24, tagSlug: slug });
+const indexable = isTagIndexable(tag, settings);
+const robots = indexable ? 'index,follow,max-image-preview:large' : 'noindex,follow';
+---
+
+<PublicLayout
+  title={`#${tag.name} — ${settings.brand}`}
+  description={`Daftar peralatan kandang modern terkait topik ${tag.name} di ${settings.brand}.`}
+  path={`/tag/${tag.slug}`}
+  robots={robots}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <a href="/tag">Topik</a>
+        <span>/</span>
+        <span>#{tag.name}</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Topik</div>
+          <h1>#{tag.name}</h1>
+          <p>{result.total} produk relevan.</p>
+        </div>
+      </div>
+
+      {result.items.length > 0 ? (
+        <div class="grid-products">
+          {result.items.map((product) => (
+            <ProductCard product={product} />
+          ))}
+        </div>
+      ) : (
+        <div class="empty-state">Belum ada produk terbit pada topik ini.</div>
+      )}
+
+      <Pagination page={result.page} totalPages={result.totalPages} baseUrl={`/tag/${tag.slug}`} />
+    </div>
+  </section>
+</PublicLayout>

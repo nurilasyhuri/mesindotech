@@ -1,0 +1,95 @@
+---
+import { getSettings } from '../lib/db';
+
+const settings = getSettings();
+const ga4 = /^G-[A-Z0-9]{6,16}$/i.test(settings.ga4_id.trim()) ? settings.ga4_id.trim() : '';
+const metaPixel = /^\d{10,20}$/.test(settings.meta_pixel_id.trim()) ? settings.meta_pixel_id.trim() : '';
+---
+
+{ga4 && (
+  <>
+    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${ga4}`}></script>
+    <script is:inline define:vars={{ ga4 }}>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { window.dataLayer.push(arguments); }
+      window.gtag = window.gtag || gtag;
+      gtag('js', new Date());
+      gtag('config', ga4);
+    </script>
+  </>
+)}
+
+{metaPixel && (
+  <script is:inline define:vars={{ metaPixel }}>
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
+    document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', metaPixel);
+    fbq('track', 'PageView');
+  </script>
+)}
+
+<script is:inline>
+  (() => {
+    const AI_HOSTS = {
+      chatgpt: ['chatgpt.com', 'chat.openai.com'],
+      perplexity: ['perplexity.ai'],
+      claude: ['claude.ai'],
+      gemini: ['gemini.google.com'],
+      copilot: ['copilot.microsoft.com'],
+    };
+
+    function detectAiSource() {
+      try {
+        const refHost = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : '';
+        for (const [src, domains] of Object.entries(AI_HOSTS)) {
+          if (domains.some((d) => refHost === d || refHost.endsWith('.' + d))) return src;
+        }
+        const utm = (new URLSearchParams(window.location.search).get('utm_source') || '').toLowerCase();
+        for (const src of Object.keys(AI_HOSTS)) {
+          if (utm.includes(src)) return src;
+        }
+      } catch {}
+      return 'direct';
+    }
+
+    function sendTrack(event, label) {
+      let source = 'direct';
+      try { source = sessionStorage.getItem('agro_ai_source') || 'direct'; } catch {}
+      const payload = JSON.stringify({ event, page_path: window.location.pathname, source, label: String(label || '').slice(0, 100) });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/track', new Blob([payload], { type: 'application/json' }));
+      } else {
+        fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+      }
+      if (typeof window.gtag === 'function') {
+        window.gtag('event', event, { ai_source: source, label: String(label || '') });
+      }
+      if (typeof window.fbq === 'function' && (event === 'whatsapp_click' || event === 'rfq_submit')) {
+        window.fbq('track', 'Lead', { content_name: String(label || event) });
+      }
+    }
+
+    window.__agroTrack = sendTrack;
+
+    const detected = detectAiSource();
+    if (detected !== 'direct') {
+      try { sessionStorage.setItem('agro_ai_source', detected); } catch {}
+      sendTrack('ai_referral_landing', detected);
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest('a[href]');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (href.includes('wa.me/') || href.includes('api.whatsapp.com/send')) {
+        const label = (anchor.textContent || anchor.getAttribute('aria-label') || 'whatsapp_cta').replace(/\s+/g, ' ').trim();
+        sendTrack('whatsapp_click', label);
+      }
+    });
+  })();
+</script>

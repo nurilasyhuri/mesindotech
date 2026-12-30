@@ -1,0 +1,99 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/admin.css';
+import { getSettings } from '../lib/db';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const settings = getSettings();
+const user = Astro.locals.memberUser;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+const path = Astro.url.pathname;
+
+const isActive = (href: string) => {
+  if (href === '/member') return path === '/member' || path === '/member/';
+  return path === href || path.startsWith(`${href}/`);
+};
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{title} — Kontributor {settings.brand}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <Font cssVariable="--font-sans-face" preload />
+    <style>
+      :root { --brand: #c2410c; --brand-hover: #9a3412; }
+      .admin-sidebar { background: #0f172a; }
+    </style>
+  </head>
+  <body>
+    <div class="admin-shell">
+      <aside class="admin-sidebar" id="member-sidebar">
+        <div class="admin-brand">
+          <b>{settings.brand}</b>
+          <span>Panel Kontributor / Magang</span>
+        </div>
+
+        <nav class="admin-nav" aria-label="Menu kontributor">
+          <div class="admin-nav-group">Area Kerja</div>
+          <a href="/member" aria-current={isActive('/member') ? 'page' : undefined}>Dashboard</a>
+          <a href="/member/artikel" aria-current={isActive('/member/artikel') ? 'page' : undefined}>Artikel Saya</a>
+          <a href="/member/produk" aria-current={isActive('/member/produk') ? 'page' : undefined}>Produk / Jasa Saya</a>
+          <a href="/member/panduan" aria-current={isActive('/member/panduan') ? 'page' : undefined}>Panduan SEO</a>
+
+          <div class="admin-nav-group">Akun</div>
+          <a href="/member/profil" aria-current={isActive('/member/profil') ? 'page' : undefined}>Profil & Password</a>
+          <a href="/" target="_blank" rel="noopener">Lihat Website ↗</a>
+        </nav>
+
+        <div class="admin-sidebar-foot">
+          <div>
+            <strong>{user?.name}</strong>
+            {user?.company && <><br /><small>{user.company}</small></>}
+            <br /><small>{user?.email}</small>
+          </div>
+          <form method="post" action="/member/logout">
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <button class="btn btn-ghost-dark btn-sm" type="submit">Keluar</button>
+          </form>
+        </div>
+      </aside>
+
+      <div class="admin-main">
+        <header class="admin-topbar">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button class="btn admin-menu-btn" type="button" id="member-menu-btn" aria-label="Buka navigasi member">☰</button>
+            <h1>{title}</h1>
+          </div>
+          <div class="admin-topbar-actions">
+            <slot name="actions" />
+          </div>
+        </header>
+
+        <div class="admin-content">
+          <slot />
+        </div>
+      </div>
+    </div>
+
+    <script is:inline>
+      const mBtn = document.getElementById('member-menu-btn');
+      const sb = document.getElementById('member-sidebar');
+      if (mBtn && sb) {
+        mBtn.addEventListener('click', () => sb.classList.toggle('is-open'));
+        document.addEventListener('click', (e) => {
+          if (sb.classList.contains('is-open') && !sb.contains(e.target) && e.target !== mBtn) {
+            sb.classList.remove('is-open');
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

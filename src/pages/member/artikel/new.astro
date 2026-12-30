@@ -1,0 +1,126 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { estimateReadTime, plainTextToSections } from '../../../lib/article-format';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, slugifyText, type CategoryRow } from '../../../lib/db';
+import { saveValidatedImageUpload } from '../../../lib/uploads';
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+let errorMsg = '';
+let vals = { title: '', excerpt: '', body: '', alt: '', seo_title: '', seo_description: '', category_id: '' };
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  vals = {
+    title: String(fd.get('title') || '').trim(),
+    excerpt: String(fd.get('excerpt') || '').trim(),
+    body: String(fd.get('body') || '').trim(),
+    alt: String(fd.get('alt') || '').trim(),
+    seo_title: String(fd.get('seo_title') || '').trim().slice(0, 120),
+    seo_description: String(fd.get('seo_description') || '').trim().slice(0, 220),
+    category_id: String(fd.get('category_id') || ''),
+  };
+  const baseSlug = slugifyText(vals.title);
+  const slug = baseSlug ? `${baseSlug}-m${member.id}-${Date.now().toString(36)}` : '';
+  const categoryIdRaw = Number.parseInt(vals.category_id, 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  let imageUrl = '/images/hero-industrial.webp';
+
+  const file = fd.get('image_file');
+  if (file instanceof File && file.size > 0) {
+    const up = await saveValidatedImageUpload(file);
+    if (!up.ok) errorMsg = up.error;
+    else imageUrl = up.url;
+  }
+
+  const sections = plainTextToSections(vals.body);
+  if (!errorMsg) {
+    if (vals.title.length < 5 || !slug) {
+      errorMsg = 'Judul artikel minimal 5 karakter.';
+    } else if (sections.length === 0) {
+      errorMsg = 'Isi artikel tidak boleh kosong.';
+    } else {
+      // Security invariant: contributor articles are ALWAYS forced to 'draft' and owned by member.id
+      const info = db
+        .prepare(
+          `INSERT INTO articles (
+            slug, title, excerpt, category_id, image, alt, read_time, sections_json,
+            seo_title, seo_description, status, owner_id, review_note, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, '', date('now'), date('now'))`,
+        )
+        .run(
+          slug,
+          vals.title,
+          vals.excerpt,
+          categoryId,
+          imageUrl,
+          vals.alt || vals.title,
+          estimateReadTime(vals.body),
+          JSON.stringify(sections),
+          vals.seo_title,
+          vals.seo_description,
+          member.id,
+        );
+      return Astro.redirect(`/member/artikel/${Number(info.lastInsertRowid)}?saved=1`, 302);
+    }
+  }
+}
+---
+
+<MemberLayout title="Tulis Artikel Baru">
+  <Fragment slot="actions">
+    <a class="btn" href="/member/panduan" target="_blank" rel="noopener">Panduan SEO ↗</a>
+    <a class="btn" href="/member/artikel">← Kembali</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+
+  <form method="post" enctype="multipart/form-data" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field form-col-full">
+        <label for="ma-title">Judul Artikel *</label>
+        <input id="ma-title" class="input" type="text" name="title" required value={vals.title} placeholder="Contoh: Tanda Bearing Motor Listrik 3 Phase Harus Diganti" />
+      </div>
+      <div class="field">
+        <label for="ma-cat">Kategori</label>
+        <select id="ma-cat" class="select" name="category_id">
+          <option value="">-- Pilih kategori --</option>
+          {categories.map((c) => <option value={c.id} selected={vals.category_id === String(c.id)}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ma-img">Foto Cover (JPG/PNG/WebP, maks 3 MB)</label>
+        <input id="ma-img" class="input" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-alt">Deskripsi Foto (ALT Text)</label>
+        <input id="ma-alt" class="input" type="text" name="alt" value={vals.alt} placeholder="Jelaskan isi foto secara singkat" />
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-excerpt">Ringkasan Singkat *</label>
+        <textarea id="ma-excerpt" class="textarea" name="excerpt" required placeholder="1–2 kalimat pembuka yang merangkum isi artikel">{vals.excerpt}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="ma-body">Isi Artikel * (awali subjudul dengan <code>## </code>, daftar poin dengan <code>- </code>)</label>
+        <textarea id="ma-body" class="textarea" name="body" required style="min-height:240px;" placeholder="## Gejala Awal&#10;Tulis paragraf di sini...&#10;&#10;## Checklist Pemeriksaan&#10;- Poin pertama&#10;- Poin kedua">{vals.body}</textarea>
+      </div>
+      <div class="field">
+        <label for="ma-seot">Draft SEO Title (opsional, 45–60 karakter)</label>
+        <input id="ma-seot" class="input" type="text" name="seo_title" maxlength="120" value={vals.seo_title} />
+      </div>
+      <div class="field">
+        <label for="ma-seod">Draft Meta Description (opsional, 120–155 karakter)</label>
+        <input id="ma-seod" class="input" type="text" name="seo_description" maxlength="220" value={vals.seo_description} />
+      </div>
+    </div>
+    <p style="font-size:12.5px;color:var(--muted);margin:14px 0;">Artikel baru otomatis tersimpan sebagai <strong>draft</strong> untuk direview Admin sebelum diterbitkan.</p>
+    <button class="btn btn-primary" type="submit">Simpan Draft Artikel</button>
+  </form>
+</MemberLayout>

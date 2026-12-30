@@ -1,0 +1,91 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { getDb, type InquiryRow } from '../../lib/db';
+
+const db = getDb();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const id = Number.parseInt(String(fd.get('id') || ''), 10);
+  const action = String(fd.get('action') || '');
+  if (id > 0 && ['new', 'read', 'done'].includes(action)) {
+    db.prepare('UPDATE inquiries SET status = ? WHERE id = ?').run(action, id);
+    flashMsg = `Status pesan diubah menjadi ${action}.`;
+  } else if (id > 0 && action === 'delete') {
+    db.prepare('DELETE FROM inquiries WHERE id = ?').run(id);
+    flashMsg = 'Pesan dihapus.';
+  }
+}
+
+const rows = db.prepare('SELECT * FROM inquiries ORDER BY id DESC LIMIT 100').all() as unknown as InquiryRow[];
+---
+
+<AdminLayout title="Pesan Masuk / RFQ">
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="panel">
+    {rows.length === 0 ? (
+      <p style="color:var(--muted);margin:0;">Belum ada permintaan konsultasi yang dikirim lewat form /kontak.</p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Pengirim</th>
+              <th>Topik & Pesan</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const waDigits = r.phone.replace(/\D/g, '').replace(/^0/, '62');
+              return (
+                <tr>
+                  <td style="white-space:nowrap;">{r.created_at.slice(0, 16)}</td>
+                  <td>
+                    <strong>{r.name}</strong><br />
+                    <small>{r.phone}</small>{r.city && <><br /><small style="color:var(--muted);">{r.city}</small></>}
+                  </td>
+                  <td>
+                    {r.subject && <><strong>{r.subject}</strong><br /></>}
+                    <span style="color:var(--muted);">{r.message}</span>
+                  </td>
+                  <td>
+                    <span class:list={['badge', r.status === 'new' ? 'badge-warn' : r.status === 'done' ? 'badge-ok' : 'badge-muted']}>
+                      {r.status}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="inline-actions" style="flex-wrap:wrap;">
+                      <a class="btn btn-sm" href={`https://wa.me/${waDigits}`} target="_blank" rel="noopener">Balas WA</a>
+                      <form method="post">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="action" value={r.status === 'done' ? 'read' : 'done'} />
+                        <button class="btn btn-sm" type="submit">{r.status === 'done' ? 'Buka' : 'Selesai'}</button>
+                      </form>
+                      <form method="post" onsubmit="return confirm('Hapus pesan ini?');">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="action" value="delete" />
+                        <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+</AdminLayout>

@@ -1,0 +1,83 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import { getPublishedArticleBySlug, getSettings, parseJsonArray, safeImageUrl } from '../../lib/db';
+import { absUrl, buildArticleJsonLd } from '../../lib/seo';
+import { getActiveInternalLinkRules, renderTextWithInternalLinks } from '../../lib/internal-links';
+
+interface ArticleSection {
+  heading: string;
+  paragraphs?: string[];
+  bullets?: string[];
+}
+
+const slug = Astro.params.slug || '';
+const article = getPublishedArticleBySlug(slug);
+if (!article) return new Response('Artikel tidak ditemukan', { status: 404 });
+
+const settings = getSettings();
+const sections = parseJsonArray<ArticleSection>(article.sections_json);
+const path = `/artikel/${article.slug}`;
+const jsonLd = buildArticleJsonLd(article, settings, absUrl(settings, path));
+const linkRules = getActiveInternalLinkRules();
+---
+
+<PublicLayout
+  title={article.seo_title || `${article.title} — ${settings.brand}`}
+  description={article.seo_description || article.excerpt}
+  path={path}
+  ogType="article"
+  ogImage={safeImageUrl(article.image)}
+  jsonLd={jsonLd}
+>
+  <section class="section" style="padding-top: 12px;">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <a href="/artikel">Panduan</a>
+        <span>/</span>
+        <span>{article.title}</span>
+      </nav>
+
+      <div class="narrow-article">
+        <div class="eyebrow">{article.category_name || 'Panduan Teknis'}</div>
+        <h1 style="font-size: clamp(1.85rem, 3.2vw, 2.5rem); margin-bottom: 10px;">{article.title}</h1>
+        <p style="color: var(--muted); font-size: 14px; margin-bottom: 20px;">
+          {article.read_time} · Diperbarui {article.updated_at.slice(0, 10)}
+        </p>
+
+        {article.image && (
+          <div style="border-radius: 20px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 24px;">
+            <img src={safeImageUrl(article.image)} alt={article.alt || article.title} style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
+          </div>
+        )}
+
+        <article class="content-panel">
+          {article.excerpt && <p style="font-size: 1.08rem; font-weight: 500;">{article.excerpt}</p>}
+          {sections.map((sec) => (
+            <>
+              <h2>{sec.heading}</h2>
+              {(sec.paragraphs || []).map((p) => (
+                <p set:html={renderTextWithInternalLinks(p, linkRules, path)} />
+              ))}
+              {sec.bullets && sec.bullets.length > 0 && (
+                <ul>
+                  {sec.bullets.map((b) => <li>{b}</li>)}
+                </ul>
+              )}
+            </>
+          ))}
+
+          <div class="cta-box">
+            <h2 style="margin-top:0;font-size:1.2rem;">Butuh Rekomendasi Sistem?</h2>
+            <p style="margin-bottom:12px;">Lihat katalog terkait atau konsultasikan spesifikasi kandang bersama tim kami.</p>
+            <div class="hero-cta-row">
+              {article.category_slug && <a class="btn btn-primary" href={`/kategori/${article.category_slug}`}>Lihat {article.category_name}</a>}
+              <a class="btn btn-outline" href="/kontak">Konsultasi Proyek</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

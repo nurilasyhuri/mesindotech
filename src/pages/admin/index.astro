@@ -1,0 +1,162 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import {
+  getDb,
+  getSafeMinTagIndexCount,
+  getSettings,
+  getTagsWithCount,
+  isTagIndexable,
+  type InquiryRow,
+  type ProductRow,
+} from '../../lib/db';
+
+const db = getDb();
+const settings = getSettings();
+const totalPublished = (db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'published'").get() as { c: number }).c;
+const totalDraft = (db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'draft'").get() as { c: number }).c;
+const totalArticles = (db.prepare("SELECT COUNT(*) AS c FROM articles WHERE status = 'published'").get() as { c: number }).c;
+const totalCategories = (db.prepare('SELECT COUNT(*) AS c FROM categories').get() as { c: number }).c;
+const fixedPriceCount = (
+  db.prepare("SELECT COUNT(*) AS c FROM products WHERE status = 'published' AND price_mode = 'fixed' AND price_amount > 0").get() as {
+    c: number;
+  }
+).c;
+const newInquiries = (db.prepare("SELECT COUNT(*) AS c FROM inquiries WHERE status = 'new'").get() as { c: number }).c;
+
+const allTags = getTagsWithCount(true);
+const indexableTagCount = allTags.filter((t) => isTagIndexable(t, settings)).length;
+const noindexTagCount = allTags.length - indexableTagCount;
+const minTagThreshold = getSafeMinTagIndexCount(settings);
+
+const recentProducts = db
+  .prepare(
+    `SELECT p.*, c.name AS category_name
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     ORDER BY p.updated_at DESC, p.id DESC
+     LIMIT 6`,
+  )
+  .all() as unknown as ProductRow[];
+
+const recentInquiries = db
+  .prepare('SELECT * FROM inquiries ORDER BY id DESC LIMIT 5')
+  .all() as unknown as InquiryRow[];
+---
+
+<AdminLayout title="Dashboard">
+  <Fragment slot="actions">
+    <a class="btn btn-primary" href="/admin/produk/new">+ Tambah Produk</a>
+    <a class="btn" href="/admin/import">Bulk Import</a>
+  </Fragment>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Produk Terbit</div>
+      <div class="kpi-value">{totalPublished}</div>
+      <div class="kpi-note">{totalDraft} draft · {fixedPriceCount} harga numerik</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Tag Terindeks</div>
+      <div class="kpi-value">{indexableTagCount}</div>
+      <div class="kpi-note">{noindexTagCount} noindex (ambang &lt; {minTagThreshold})</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Panduan & Kategori</div>
+      <div class="kpi-value">{totalArticles}</div>
+      <div class="kpi-note">{totalCategories} kategori aktif</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Pesan RFQ Baru</div>
+      <div class="kpi-value">{newInquiries}</div>
+      <div class="kpi-note"><a href="/admin/pesan">Buka inbox →</a></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Status Mesin SEO & Situs</h2>
+      <a class="btn btn-sm" href="/admin/settings">Atur</a>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+      <span class:list={['badge', settings.seo_strict_mode === 'strict' ? 'badge-ok' : 'badge-warn']}>
+        Schema JSON-LD: {settings.seo_strict_mode}
+      </span>
+      <span class:list={['badge', settings.whatsapp_number ? 'badge-ok' : 'badge-err']}>
+        WhatsApp: {settings.phone_display || 'Belum diatur'}
+      </span>
+      <span class:list={['badge', settings.email ? 'badge-ok' : 'badge-muted']}>
+        Email: {settings.email || 'Kosong (disembunyikan)'}
+      </span>
+      <a class="btn btn-sm" href="/sitemap.xml" target="_blank" rel="noopener">Cek sitemap.xml ↗</a>
+      <a class="btn btn-sm" href="/robots.txt" target="_blank" rel="noopener">Cek robots.txt ↗</a>
+    </div>
+  </div>
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Produk Terbaru</h2>
+        <a href="/admin/produk" style="font-size:13px;">Lihat semua →</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Produk</th>
+              <th>Kategori</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recentProducts.map((p) => (
+              <tr>
+                <td><a href={`/admin/produk/${p.id}`}><strong>{p.title}</strong></a></td>
+                <td>{p.category_name || '-'}</td>
+                <td>
+                  <span class:list={['badge', p.status === 'published' ? 'badge-ok' : 'badge-muted']}>
+                    {p.status}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Pesan Konsultasi Terbaru</h2>
+        <a href="/admin/pesan" style="font-size:13px;">Buka inbox →</a>
+      </div>
+      {recentInquiries.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Belum ada pesan masuk dari form /kontak.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Pengirim</th>
+                <th>Kota / Topik</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentInquiries.map((inq) => (
+                <tr>
+                  <td><strong>{inq.name}</strong><br /><small style="color:var(--muted);">{inq.phone}</small></td>
+                  <td>{inq.city || inq.subject || '-'}</td>
+                  <td>
+                    <span class:list={['badge', inq.status === 'new' ? 'badge-warn' : inq.status === 'done' ? 'badge-ok' : 'badge-muted']}>
+                      {inq.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+</AdminLayout>

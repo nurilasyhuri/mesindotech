@@ -1,0 +1,115 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { getSettings } from '../../../lib/db';
+import { absUrl } from '../../../lib/seo';
+import { auditTechnical } from '../../../lib/seo-audit';
+
+const settings = getSettings();
+const audit = auditTechnical();
+const robotsPreview = `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /cari\nSitemap: ${absUrl(settings, '/sitemap.xml')}`;
+---
+
+<AdminLayout title="Audit Teknis & Crawler">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Sitemap Pages</div>
+      <div class="kpi-value">{audit.sitemapStats.pages}</div>
+      <div class="kpi-note">{audit.sitemapStats.indexableTags} tag index · {audit.sitemapStats.noindexTags} noindex</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Sitemap Produk</div>
+      <div class="kpi-value">{audit.sitemapStats.products}</div>
+      <div class="kpi-note">Hanya status published</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Sitemap Artikel</div>
+      <div class="kpi-value">{audit.sitemapStats.articles}</div>
+      <div class="kpi-note">Hanya status published</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Gambar Bermasalah</div>
+      <div class="kpi-value">{audit.brokenImages.length}</div>
+      <div class="kpi-note">{audit.orphanProducts.length} produk orphan</div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Checklist Kesehatan Teknis</h2>
+      <div class="inline-actions">
+        <a class="btn btn-sm" href="/sitemap.xml" target="_blank" rel="noopener">sitemap.xml ↗</a>
+        <a class="btn btn-sm" href="/robots.txt" target="_blank" rel="noopener">robots.txt ↗</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Pemeriksaan</th>
+            <th>Detail</th>
+          </tr>
+        </thead>
+        <tbody>
+          {audit.checks.map((c) => (
+            <tr>
+              <td>
+                <span class:list={['badge', c.status === 'pass' ? 'badge-ok' : c.status === 'warn' ? 'badge-warn' : 'badge-err']}>
+                  {c.status.toUpperCase()}
+                </span>
+              </td>
+              <td><strong>{c.label}</strong></td>
+              <td style="color:var(--muted);">{c.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {audit.brokenImages.length > 0 && (
+    <section class="panel">
+      <div class="panel-head"><h2>Gambar Lokal Hilang di Disk</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Tipe</th><th>Judul</th><th>Path</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {audit.brokenImages.map((b) => (
+              <tr>
+                <td><span class="badge badge-err">{b.kind}</span></td>
+                <td>{b.title}</td>
+                <td><code>{b.image}</code></td>
+                <td><a class="btn btn-sm" href={`/admin/${b.kind}/${b.id}`}>Perbaiki</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )}
+
+  {audit.orphanProducts.length > 0 && (
+    <section class="panel">
+      <div class="panel-head"><h2>Produk Orphan (Tanpa Tag / Target Internal Link)</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Produk</th><th>Slug</th><th>Aksi</th></tr></thead>
+          <tbody>
+            {audit.orphanProducts.map((o) => (
+              <tr>
+                <td><strong>{o.title}</strong></td>
+                <td><code>/produk/{o.slug}</code></td>
+                <td><a class="btn btn-sm" href={`/admin/produk/${o.id}`}>Tambah Tag</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )}
+
+  <section class="panel">
+    <div class="panel-head"><h2>Preview Crawler (robots.txt)</h2></div>
+    <pre style="margin:0;padding:14px;background:#f9fafb;border:1px solid var(--line);border-radius:8px;overflow-x:auto;font-size:13px;">{robotsPreview}</pre>
+  </section>
+</AdminLayout>

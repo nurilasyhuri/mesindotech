@@ -1,0 +1,98 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, safeImageUrl, type ArticleRow } from '../../../lib/db';
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const id = Number.parseInt(String(fd.get('id') || ''), 10);
+  if (fd.get('action') === 'delete' && id > 0) {
+    // Strictly scoped to owner_id
+    const res = db.prepare('DELETE FROM articles WHERE id = ? AND owner_id = ?').run(id, member.id);
+    flashMsg = res.changes > 0 ? 'Artikel Anda dihapus.' : 'Artikel tidak ditemukan atau bukan milik Anda.';
+  }
+}
+
+const articles = db
+  .prepare(
+    `SELECT a.*, c.name AS category_name
+     FROM articles a
+     LEFT JOIN categories c ON c.id = a.category_id
+     WHERE a.owner_id = ?
+     ORDER BY a.updated_at DESC, a.id DESC`,
+  )
+  .all(member.id) as unknown as ArticleRow[];
+---
+
+<MemberLayout title="Artikel Saya">
+  <Fragment slot="actions">
+    <a class="btn btn-primary" href="/member/artikel/new">+ Tulis Artikel</a>
+  </Fragment>
+
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="alert alert-warn">
+    Semua artikel baru atau perubahan dari Panel Kontributor berstatus <strong>draft</strong> sampai ditinjau & diterbitkan oleh Admin.
+  </div>
+
+  <div class="panel">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Cover</th>
+            <th>Judul Artikel</th>
+            <th>Kategori</th>
+            <th>Diperbarui</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {articles.length === 0 ? (
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel. Klik <strong>+ Tulis Artikel</strong> untuk mulai menulis draft.</td></tr>
+          ) : (
+            articles.map((a) => (
+              <tr>
+                <td><img class="row-thumb" src={safeImageUrl(a.image)} alt="" /></td>
+                <td>
+                  <a href={`/member/artikel/${a.id}`}><strong>{a.title}</strong></a><br />
+                  <small style="color:var(--muted);">{a.read_time}</small>
+                  {a.review_note?.trim() && a.status === 'draft' && (
+                    <><br /><small style="color:#9a3412;">Catatan Admin: {a.review_note}</small></>
+                  )}
+                </td>
+                <td>{a.category_name || '-'}</td>
+                <td>{a.updated_at.slice(0, 10)}</td>
+                <td>
+                  <span class:list={['badge', a.status === 'published' ? 'badge-ok' : a.review_note?.trim() ? 'badge-err' : 'badge-warn']}>
+                    {a.status === 'published' ? 'tayang' : a.review_note?.trim() ? 'revisi' : 'review'}
+                  </span>
+                </td>
+                <td>
+                  <div class="inline-actions">
+                    <a class="btn btn-sm" href={`/member/artikel/${a.id}`}>Edit</a>
+                    <form method="post" onsubmit="return confirm('Hapus artikel ini?');">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="id" value={a.id} />
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</MemberLayout>

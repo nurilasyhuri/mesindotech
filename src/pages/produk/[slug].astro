@@ -1,0 +1,240 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import {
+  displayPrice,
+  getCategoriesWithCount,
+  getProductTags,
+  getPublishedProductBySlug,
+  getRelatedProducts,
+  getSettings,
+  parseJsonArray,
+  safeImageUrl,
+  type FaqItem,
+  type SpecItem,
+} from '../../lib/db';
+import { absUrl, buildProductJsonLd, productWaHref } from '../../lib/seo';
+import { getActiveInternalLinkRules, renderTextWithInternalLinks } from '../../lib/internal-links';
+
+const slug = Astro.params.slug || '';
+const product = getPublishedProductBySlug(slug);
+
+if (!product) {
+  return new Response('Produk tidak ditemukan', { status: 404 });
+}
+
+const settings = getSettings();
+const tags = getProductTags(product.id);
+const related = getRelatedProducts(product, 6);
+const categories = getCategoriesWithCount(true);
+const specs = parseJsonArray<SpecItem>(product.specs_json);
+const checklist = parseJsonArray<string>(product.checklist_json);
+const faqs = parseJsonArray<FaqItem>(product.faq_json);
+
+const path = `/produk/${product.slug}`;
+const canonicalUrl = absUrl(settings, path);
+const jsonLd = buildProductJsonLd(product, related, settings, canonicalUrl);
+const waHref = productWaHref(product, settings);
+const linkRules = getActiveInternalLinkRules();
+const linkedIntroHtml = renderTextWithInternalLinks(
+  product.body_intro || product.summary || `${product.title} tersedia untuk konsultasi dan pengadaan melalui ${settings.brand}.`,
+  linkRules,
+  path,
+);
+const seoTitle = product.seo_title?.trim() || `${product.title} — ${settings.brand}`;
+const seoDesc = product.seo_description?.trim() || product.summary || `${product.title}. Konsultasikan spesifikasi teknis dan penawaran bersama ${settings.brand}.`;
+---
+
+<PublicLayout
+  title={seoTitle}
+  description={seoDesc}
+  path={path}
+  ogType="product"
+  ogImage={safeImageUrl(product.image)}
+  jsonLd={jsonLd}
+>
+  <section class="section" style="padding-top: 12px;">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <a href="/produk">Produk</a>
+        {product.category_slug && product.category_name && (
+          <>
+            <span>/</span>
+            <a href={`/kategori/${product.category_slug}`}>{product.category_name}</a>
+          </>
+        )}
+        <span>/</span>
+        <span>{product.title}</span>
+      </nav>
+
+      <div class="detail-hero">
+        <div class:list={['detail-img-frame', product.image_fit === 'contain' && 'is-contain']}>
+          <img
+            src={safeImageUrl(product.image)}
+            alt={product.alt || product.title}
+            loading="eager"
+            fetchpriority="high"
+            width="640"
+            height="480"
+          />
+        </div>
+
+        <div class="detail-info">
+          {product.category_name && <div class="eyebrow">{product.category_name}</div>}
+          <h1>{product.title}</h1>
+          {product.summary && <p class="detail-lead">{product.summary}</p>}
+          <div class="detail-price">{displayPrice(product)}</div>
+
+          <div class="detail-meta-grid">
+            <div class="detail-meta-item">
+              <span>Area Layanan</span>
+              <strong>{product.location}</strong>
+            </div>
+            <div class="detail-meta-item">
+              <span>Satuan</span>
+              <strong>{product.unit}</strong>
+            </div>
+            <div class="detail-meta-item">
+              <span>Minimal Order</span>
+              <strong>{product.min_order}</strong>
+            </div>
+            <div class="detail-meta-item">
+              <span>Ketersediaan</span>
+              <strong>{product.availability}</strong>
+            </div>
+          </div>
+
+          <div class="hero-cta-row">
+            {settings.enable_rfq_cart === '1' && (
+              <button
+                type="button"
+                class="btn btn-primary btn-lg"
+                data-rfq-add
+                data-slug={product.slug}
+                data-title={product.title}
+                data-category={product.category_name || ''}
+              >
+                + Tambah ke Daftar RFQ
+              </button>
+            )}
+            <a class="btn btn-outline btn-lg" href={waHref} rel="noopener">Tanya via WhatsApp</a>
+          </div>
+
+          {tags.length > 0 && (
+            <div class="tag-row">
+              {tags.map((t) => (
+                <a class="tag-pill" href={`/tag/${t.slug}`}>#{t.name}</a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div class="detail-content-grid">
+        <article class="content-panel" id="deskripsi">
+          <h2>Ringkasan Teknis</h2>
+          <p set:html={linkedIntroHtml} />
+
+          {specs.length > 0 && (
+            <>
+              <h2>Spesifikasi & Parameter Utama</h2>
+              <p>Gunakan tabel berikut sebagai acuan perbandingan sebelum konfirmasi penawaran tertulis.</p>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel spesifikasi">
+                <table class="spec-table">
+                  <tbody>
+                    {specs.map((row) => (
+                      <tr>
+                        <th scope="row">{row.label}</th>
+                        <td>{row.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {checklist.length > 0 && (
+            <>
+              <h2>Daftar Persiapan Sebelum Konsultasi</h2>
+              <ul>
+                {checklist.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {faqs.length > 0 && (
+            <>
+              <h2>Pertanyaan Umum (FAQ)</h2>
+              <div class="faq-list">
+                {faqs.map((faq) => (
+                  <details class="faq-item">
+                    <summary>{faq.q}</summary>
+                    <p>{faq.a}</p>
+                  </details>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div class="cta-box">
+            <h2 style="margin-top:0;font-size:1.25rem;">Konsultasi {product.title}</h2>
+            <p style="margin-bottom:14px;">
+              Butuh konfirmasi stok, perhitungan kapasitas, atau penawaran tertulis untuk lokasi {product.location}? Hubungi tim kami dengan menyebutkan kebutuhan proyek Anda.
+            </p>
+            <div class="hero-cta-row">
+              <a class="btn btn-primary" href={waHref} rel="noopener">
+                {settings.phone_display ? `WhatsApp ${settings.phone_display}` : 'Hubungi Tim'}
+              </a>
+              <a class="btn btn-outline" href="/produk">Lihat Produk Lain</a>
+            </div>
+          </div>
+        </article>
+
+        <aside class="sidebar-sticky">
+          <div class="sidebar-box">
+            <h3>Kategori Peralatan</h3>
+            <ul class="sidebar-list">
+              {categories.map((c) => (
+                <li>
+                  <a href={`/kategori/${c.slug}`} aria-current={c.slug === product.category_slug ? 'page' : undefined}>
+                    {c.name} <span>{c.product_count ?? 0}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div class="sidebar-box">
+            <h3>Status Pembaruan</h3>
+            <p style="font-size:13.5px;color:var(--muted);margin:0;">
+              Data terakhir diperbarui: <strong>{product.updated_at.slice(0, 10)}</strong>. Harga & ketersediaan akhir mengacu pada surat penawaran resmi.
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      {related.length > 0 && (
+        <section style="margin-top: 44px;">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Terkait</div>
+              <h2>Produk Terkait Lainnya</h2>
+            </div>
+          </div>
+          <div class="grid-related">
+            {related.map((r) => (
+              <a class="related-card" href={`/produk/${r.slug}`}>
+                <img src={safeImageUrl(r.image)} alt={r.alt || r.title} loading="lazy" width="240" height="180" />
+                <strong>{r.title}</strong>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  </section>
+</PublicLayout>

@@ -1,0 +1,53 @@
+---
+interface Props {
+  page: number;
+  totalPages: number;
+  baseUrl: string;
+  extraParams?: Record<string, string | undefined>;
+}
+
+const { page, totalPages, baseUrl, extraParams = {} } = Astro.props;
+
+function pageHref(targetPage: number): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(extraParams)) {
+    if (v) sp.set(k, v);
+  }
+  if (targetPage > 1) sp.set('page', String(targetPage));
+  const qs = sp.toString();
+  return qs ? `${baseUrl}?${qs}` : baseUrl;
+}
+
+const start = Math.max(1, page - 2);
+const end = Math.min(totalPages, page + 2);
+const pages: number[] = [];
+for (let i = start; i <= end; i++) pages.push(i);
+---
+
+{totalPages > 1 && (
+  <nav aria-label="Navigasi halaman">
+    <ul class="pagination">
+      {page > 1 && (
+        <li>
+          <a class="page-link" href={pageHref(page - 1)} rel="prev">« Sebelumnya</a>
+        </li>
+      )}
+      {start > 1 && (
+        <li><a class="page-link" href={pageHref(1)}>1</a></li>
+      )}
+      {pages.map((p) => (
+        <li>
+          <a class="page-link" href={pageHref(p)} aria-current={p === page ? 'page' : undefined}>{p}</a>
+        </li>
+      ))}
+      {end < totalPages && (
+        <li><a class="page-link" href={pageHref(totalPages)}>{totalPages}</a></li>
+      )}
+      {page < totalPages && (
+        <li>
+          <a class="page-link" href={pageHref(page + 1)} rel="next">Berikutnya »</a>
+        </li>
+      )}
+    </ul>
+  </nav>
+)}

@@ -1,0 +1,98 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { displayPrice, getDb, safeImageUrl, type ProductRow } from '../../../lib/db';
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const id = Number.parseInt(String(fd.get('id') || ''), 10);
+  if (fd.get('action') === 'delete' && id > 0) {
+    // Strictly scoped to owner_id
+    const res = db.prepare('DELETE FROM products WHERE id = ? AND owner_id = ?').run(id, member.id);
+    flashMsg = res.changes > 0 ? 'Listing Anda dihapus.' : 'Listing tidak ditemukan atau bukan milik Anda.';
+  }
+}
+
+const products = db
+  .prepare(
+    `SELECT p.*, c.name AS category_name
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.owner_id = ?
+     ORDER BY p.updated_at DESC, p.id DESC`,
+  )
+  .all(member.id) as unknown as ProductRow[];
+---
+
+<MemberLayout title="Produk / Jasa Saya">
+  <Fragment slot="actions">
+    <a class="btn btn-primary" href="/member/produk/new">+ Ajukan Produk / Jasa</a>
+  </Fragment>
+
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="alert alert-warn">
+    Semua pengajuan atau perubahan produk dari Panel Kontributor berstatus <strong>draft</strong> sampai disetujui & diterbitkan oleh Admin.
+  </div>
+
+  <div class="panel">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Foto</th>
+            <th>Produk / Jasa</th>
+            <th>Kategori</th>
+            <th>Harga</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {products.length === 0 ? (
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Anda belum memiliki listing.</td></tr>
+          ) : (
+            products.map((p) => (
+              <tr>
+                <td><img class="row-thumb" src={safeImageUrl(p.image)} alt="" /></td>
+                <td>
+                  <a href={`/member/produk/${p.id}`}><strong>{p.title}</strong></a><br />
+                  <small style="color:var(--muted);">{p.location}</small>
+                  {p.review_note?.trim() && p.status === 'draft' && (
+                    <><br /><small style="color:#9a3412;">Catatan Admin: {p.review_note}</small></>
+                  )}
+                </td>
+                <td>{p.category_name || '-'}</td>
+                <td>{displayPrice(p)}</td>
+                <td>
+                  <span class:list={['badge', p.status === 'published' ? 'badge-ok' : p.review_note?.trim() ? 'badge-err' : 'badge-warn']}>
+                    {p.status === 'published' ? 'tayang' : p.review_note?.trim() ? 'revisi' : 'review'}
+                  </span>
+                </td>
+                <td>
+                  <div class="inline-actions">
+                    <a class="btn btn-sm" href={`/member/produk/${p.id}`}>Edit</a>
+                    <form method="post" onsubmit="return confirm('Hapus listing ini?');">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="id" value={p.id} />
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</MemberLayout>

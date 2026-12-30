@@ -1,0 +1,228 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { hashPassword, verifyCsrf, verifyPassword } from '../../lib/auth';
+import { getDb, getSettings, safeHexColor, saveSettings } from '../../lib/db';
+
+const csrfToken = Astro.locals.csrfToken || '';
+const user = Astro.locals.user!;
+let flashMsg = '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const action = String(fd.get('action') || 'settings');
+
+  if (action === 'password') {
+    const oldPw = String(fd.get('current_password') || '');
+    const newPw = String(fd.get('new_password') || '');
+    const db = getDb();
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string } | undefined;
+    if (!row || !verifyPassword(oldPw, row.password_hash)) {
+      flashType = 'err';
+      flashMsg = 'Password saat ini salah.';
+    } else if (newPw.length < 10) {
+      flashType = 'err';
+      flashMsg = 'Password baru minimal 10 karakter.';
+    } else {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPw), user.id);
+      flashMsg = 'Password admin berhasil diperbarui.';
+    }
+  } else {
+    const minTag = Math.max(1, Number.parseInt(String(fd.get('min_tag_index_count') || '2'), 10) || 2);
+    saveSettings({
+      brand: String(fd.get('brand') || '').trim() || 'AgroTernak Indonesia',
+      tagline: String(fd.get('tagline') || '').trim(),
+      hero_badge: String(fd.get('hero_badge') || '').trim(),
+      hero_title: String(fd.get('hero_title') || '').trim(),
+      hero_subtitle: String(fd.get('hero_subtitle') || '').trim(),
+      site_url: String(fd.get('site_url') || '').trim().replace(/\/+$/, ''),
+      phone_display: String(fd.get('phone_display') || '').trim(),
+      whatsapp_number: String(fd.get('whatsapp_number') || '').replace(/\D/g, ''),
+      email: String(fd.get('email') || '').trim(),
+      address: String(fd.get('address') || '').trim(),
+      pilot_region: String(fd.get('pilot_region') || '').trim(),
+      footer_note: String(fd.get('footer_note') || '').trim(),
+      copyright_label: String(fd.get('copyright_label') || '').trim(),
+      color_primary: safeHexColor(String(fd.get('color_primary') || ''), '#096b51'),
+      color_primary_dark: safeHexColor(String(fd.get('color_primary_dark') || ''), '#073b32'),
+      color_accent: safeHexColor(String(fd.get('color_accent') || ''), '#aa7934'),
+      seo_strict_mode: fd.get('seo_strict_mode') === 'permissive' ? 'permissive' : 'strict',
+      min_tag_index_count: String(minTag),
+      theme_preset: fd.get('theme_preset') === 'emerald-editorial' ? 'emerald-editorial' : 'industrial-dark',
+      enable_rfq_cart: fd.get('enable_rfq_cart') === '1' ? '1' : '0',
+      enable_mobile_bar: fd.get('enable_mobile_bar') === '1' ? '1' : '0',
+      enable_trust_strip: fd.get('enable_trust_strip') === '1' ? '1' : '0',
+      allow_member_register: fd.get('allow_member_register') === '1' ? '1' : '0',
+      ga4_id: /^G-[A-Z0-9]{6,16}$/i.test(String(fd.get('ga4_id') || '').trim()) ? String(fd.get('ga4_id') || '').trim() : '',
+      meta_pixel_id: /^\d{10,20}$/.test(String(fd.get('meta_pixel_id') || '').trim()) ? String(fd.get('meta_pixel_id') || '').trim() : '',
+      about_lead: String(fd.get('about_lead') || '').trim(),
+      about_body: String(fd.get('about_body') || '').trim(),
+      contact_lead: String(fd.get('contact_lead') || '').trim(),
+    });
+    flashMsg = 'Pengaturan situs berhasil disimpan. Semua halaman publik langsung sinkron.';
+  }
+}
+
+const settings = getSettings();
+---
+
+<AdminLayout title="Pengaturan Situs">
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  <form method="post" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <input type="hidden" name="action" value="settings" />
+    <div class="panel-head"><h2>Identitas, Kontak (Single Source of Truth) & Tema</h2></div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="s-brand">Nama Brand</label>
+        <input id="s-brand" class="input" type="text" name="brand" value={settings.brand} />
+      </div>
+      <div class="field">
+        <label for="s-url">Canonical Site URL</label>
+        <input id="s-url" class="input" type="url" name="site_url" value={settings.site_url} />
+      </div>
+      <div class="field form-col-full">
+        <label for="s-tag">Tagline (Top Strip)</label>
+        <input id="s-tag" class="input" type="text" name="tagline" value={settings.tagline} />
+      </div>
+      <div class="field">
+        <label for="s-wa-disp">Telepon / WA Tampilan</label>
+        <input id="s-wa-disp" class="input" type="text" name="phone_display" value={settings.phone_display} />
+      </div>
+      <div class="field">
+        <label for="s-wa-num">Nomor WhatsApp (628...)</label>
+        <input id="s-wa-num" class="input" type="text" name="whatsapp_number" value={settings.whatsapp_number} />
+      </div>
+      <div class="field">
+        <label for="s-email">Email Bisnis</label>
+        <input id="s-email" class="input" type="email" name="email" value={settings.email} placeholder="Kosongkan jika belum ada" />
+      </div>
+      <div class="field">
+        <label for="s-addr">Alamat / Area Layanan</label>
+        <input id="s-addr" class="input" type="text" name="address" value={settings.address} />
+      </div>
+      <div class="field">
+        <label for="s-region">Label Wilayah (Header)</label>
+        <input id="s-region" class="input" type="text" name="pilot_region" value={settings.pilot_region} />
+      </div>
+      <div class="field">
+        <label for="s-copy">Label Footer Kanan</label>
+        <input id="s-copy" class="input" type="text" name="copyright_label" value={settings.copyright_label} />
+      </div>
+
+      <div class="field">
+        <label for="s-hero-b">Badge Hero</label>
+        <input id="s-hero-b" class="input" type="text" name="hero_badge" value={settings.hero_badge} />
+      </div>
+      <div class="field">
+        <label for="s-hero-t">Judul Hero (H1)</label>
+        <input id="s-hero-t" class="input" type="text" name="hero_title" value={settings.hero_title} />
+      </div>
+      <div class="field form-col-full">
+        <label for="s-hero-s">Subjudul Hero</label>
+        <textarea id="s-hero-s" class="textarea" name="hero_subtitle">{settings.hero_subtitle}</textarea>
+      </div>
+
+      <div class="field">
+        <label for="s-c1">Warna Primer / Brand</label>
+        <input id="s-c1" class="input" type="color" name="color_primary" value={settings.color_primary} style="height:40px;padding:4px;" />
+      </div>
+      <div class="field">
+        <label for="s-c2">Warna Primer Gelap & Aksen</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input id="s-c2" class="input" type="color" name="color_primary_dark" value={settings.color_primary_dark} style="height:40px;padding:4px;" aria-label="Brand dark" />
+          <input class="input" type="color" name="color_accent" value={settings.color_accent} style="height:40px;padding:4px;" aria-label="Accent" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="s-theme">Preset Desain (Switch 1-Klik)</label>
+        <select id="s-theme" class="select" name="theme_preset">
+          <option value="industrial-dark" selected={settings.theme_preset !== 'emerald-editorial'}>Industrial Dark (Slate-950 + Orange ala Mesindo/Borpile)</option>
+          <option value="emerald-editorial" selected={settings.theme_preset === 'emerald-editorial'}>Emerald Editorial (Hijau + Ivory + Gold ala PaketUmrohku)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Modul Konversi B2B</label>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:8px;font-size:13.5px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" name="enable_rfq_cart" value="1" checked={settings.enable_rfq_cart === '1'} /> RFQ Cart Drawer
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" name="enable_mobile_bar" value="1" checked={settings.enable_mobile_bar === '1'} /> Mobile Sticky Bar
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" name="enable_trust_strip" value="1" checked={settings.enable_trust_strip === '1'} /> Process Strip (01–04)
+          </label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="s-ga4">GA4 Measurement ID (opsional, contoh G-XXXXXXXX)</label>
+        <input id="s-ga4" class="input" type="text" name="ga4_id" value={settings.ga4_id} placeholder="G-XXXXXXXXXX" />
+      </div>
+      <div class="field">
+        <label for="s-pixel">Meta Pixel ID (opsional, angka saja)</label>
+        <input id="s-pixel" class="input" type="text" name="meta_pixel_id" value={settings.meta_pixel_id} placeholder="123456789012345" />
+      </div>
+
+      <div class="field">
+        <label for="s-seo">Mode Schema JSON-LD</label>
+        <select id="s-seo" class="select" name="seo_strict_mode">
+          <option value="strict" selected={settings.seo_strict_mode === 'strict'}>Strict (turunkan ke WebPage jika tanpa harga)</option>
+          <option value="permissive" selected={settings.seo_strict_mode === 'permissive'}>Permissive (selalu Product)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="s-mintag">Minimal Produk agar Tag Di-index</label>
+        <input id="s-mintag" class="input" type="number" name="min_tag_index_count" min="1" max="50" value={settings.min_tag_index_count} />
+      </div>
+      <div class="field form-col-full">
+        <label style="display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:500;">
+          <input type="checkbox" name="allow_member_register" value="1" checked={settings.allow_member_register === '1'} />
+          Izinkan pendaftaran mandiri di <code>/member/register</code> (default nonaktif — akun anak magang dibuat Admin di menu Member)
+        </label>
+      </div>
+
+      <div class="field form-col-full">
+        <label for="s-fnote">Catatan Footer & Disclaimer</label>
+        <textarea id="s-fnote" class="textarea" name="footer_note">{settings.footer_note}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="s-alead">Lead Halaman Tentang</label>
+        <textarea id="s-alead" class="textarea" name="about_lead">{settings.about_lead}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="s-abody">Isi Halaman Tentang (pisahkan paragraf dengan baris kosong)</label>
+        <textarea id="s-abody" class="textarea" name="about_body">{settings.about_body}</textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="s-clead">Lead Halaman Kontak</label>
+        <textarea id="s-clead" class="textarea" name="contact_lead">{settings.contact_lead}</textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;">
+      <button class="btn btn-primary" type="submit">Simpan Pengaturan</button>
+    </div>
+  </form>
+
+  <form method="post" class="panel" style="max-width:520px;">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <input type="hidden" name="action" value="password" />
+    <div class="panel-head"><h2>Ganti Password Admin</h2></div>
+    <div class="field" style="margin-bottom:12px;">
+      <label for="pw-old">Password Saat Ini</label>
+      <input id="pw-old" class="input" type="password" name="current_password" required autocomplete="current-password" />
+    </div>
+    <div class="field" style="margin-bottom:14px;">
+      <label for="pw-new">Password Baru (min 10 karakter)</label>
+      <input id="pw-new" class="input" type="password" name="new_password" required minlength="10" autocomplete="new-password" />
+    </div>
+    <button class="btn" type="submit">Perbarui Password</button>
+  </form>
+</AdminLayout>

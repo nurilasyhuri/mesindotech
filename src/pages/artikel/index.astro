@@ -1,0 +1,91 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCategoriesWithCount, getSettings, listPublishedArticles, safeImageUrl } from '../../lib/db';
+
+const settings = getSettings();
+const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const query = (Astro.url.searchParams.get('q') || '').trim();
+const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+
+const result = listPublishedArticles({ page, perPage: 9, query });
+const categories = getCategoriesWithCount(true);
+// Match smart SEO guard: noindex empty/search article archives
+const robots = result.total === 0 || query ? 'noindex,follow' : 'index,follow,max-image-preview:large';
+---
+
+<PublicLayout
+  title={`Panduan & Artikel Peternakan — ${settings.brand}`}
+  description="Artikel teknis seputar konstruksi kandang closed house, kandang baterai layer, climate controller, dan persiapan proyek peternakan."
+  path="/artikel"
+  robots={robots}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <span>Panduan</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Edukasi</div>
+          <h1>Panduan Teknis Peternakan</h1>
+          <p>{result.total} artikel panduan tersedia.</p>
+        </div>
+      </div>
+
+      <div class="catalog-layout">
+        <aside class="sidebar-sticky">
+          <div class="sidebar-box">
+            <h2>Cari Panduan</h2>
+            <form action="/artikel" method="get">
+              <div class="field">
+                <label for="art-q">Kata kunci</label>
+                <input id="art-q" class="input" type="search" name="q" value={query} placeholder="Cari panduan..." />
+              </div>
+              <button class="btn btn-primary" style="width:100%" type="submit">Cari</button>
+            </form>
+          </div>
+          <div class="sidebar-box">
+            <h2>Kategori</h2>
+            <ul class="sidebar-list">
+              {categories.map((c) => (
+                <li><a href={`/kategori/${c.slug}`}>{c.name} <span>{c.product_count ?? 0}</span></a></li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+
+        <div>
+          {result.items.length > 0 ? (
+            <div class="grid-articles" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+              {result.items.map((art) => (
+                <article class="article-card">
+                  <a href={`/artikel/${art.slug}`}>
+                    <img class="article-thumb" src={safeImageUrl(art.image)} alt={art.alt || art.title} loading="lazy" width="480" height="300" />
+                  </a>
+                  <div class="article-body">
+                    <div class="card-meta">{art.category_name || 'Panduan'} · {art.read_time}</div>
+                    <h3><a href={`/artikel/${art.slug}`}>{art.title}</a></h3>
+                    <p>{art.excerpt}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div class="empty-state">Belum ada artikel panduan yang diterbitkan.</div>
+          )}
+
+          <Pagination
+            page={result.page}
+            totalPages={result.totalPages}
+            baseUrl="/artikel"
+            extraParams={{ q: query || undefined }}
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

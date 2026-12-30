@@ -1,0 +1,100 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { verifyCsrf } from '../../lib/auth';
+import { getDb, getSafeMinTagIndexCount, getSettings, getTagsWithCount, isTagIndexable } from '../../lib/db';
+
+const db = getDb();
+const settings = getSettings();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const id = Number.parseInt(String(fd.get('id') || ''), 10);
+  const action = String(fd.get('action') || '');
+  if (id > 0 && action === 'override') {
+    const mode = String(fd.get('index_override') || 'auto');
+    if (['auto', 'index', 'noindex'].includes(mode)) {
+      db.prepare('UPDATE tags SET index_override = ? WHERE id = ?').run(mode, id);
+      flashMsg = 'Aturan index tag diperbarui.';
+    }
+  } else if (id > 0 && action === 'delete') {
+    db.prepare('DELETE FROM tags WHERE id = ?').run(id);
+    flashMsg = 'Tag dihapus.';
+  }
+}
+
+const tags = getTagsWithCount(false);
+const minCount = getSafeMinTagIndexCount(settings);
+---
+
+<AdminLayout title="Tag & Kontrol Index">
+  {flashMsg && <div class="alert alert-ok">{flashMsg}</div>}
+
+  <div class="alert alert-warn">
+    Ambang otomatis saat ini: tag dengan minimal <strong>{minCount} produk</strong> terbit akan di-index (<code>index,follow</code>) dan masuk <code>sitemap-pages.xml</code>. Ubah ambang di <a href="/admin/settings">Pengaturan Situs</a>.
+  </div>
+
+  <div class="panel">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tag</th>
+            <th class="num">Produk</th>
+            <th>Status Efektif</th>
+            <th>Override</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tags.length === 0 ? (
+            <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Belum ada tag.</td></tr>
+          ) : (
+            tags.map((t) => {
+              const idx = isTagIndexable(t, settings);
+              return (
+                <tr>
+                  <td>
+                    <a href={`/tag/${t.slug}`} target="_blank" rel="noopener"><strong>#{t.name}</strong></a><br />
+                    <small style="color:var(--muted);">/tag/{t.slug}</small>
+                  </td>
+                  <td class="num">{t.product_count ?? 0}</td>
+                  <td>
+                    <span class:list={['badge', idx ? 'badge-ok' : 'badge-muted']}>
+                      {idx ? 'index,follow' : 'noindex,follow'}
+                    </span>
+                  </td>
+                  <td>
+                    <form method="post" class="inline-actions">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="action" value="override" />
+                      <input type="hidden" name="id" value={t.id} />
+                      <select class="select" style="width:120px;min-height:30px;padding:3px 8px;" name="index_override">
+                        <option value="auto" selected={t.index_override === 'auto'}>Auto</option>
+                        <option value="index" selected={t.index_override === 'index'}>Force Index</option>
+                        <option value="noindex" selected={t.index_override === 'noindex'}>Force Noindex</option>
+                      </select>
+                      <button class="btn btn-sm" type="submit">Set</button>
+                    </form>
+                  </td>
+                  <td>
+                    <form method="post" onsubmit="return confirm('Hapus tag ini?');">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="id" value={t.id} />
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</AdminLayout>

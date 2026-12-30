@@ -1,0 +1,56 @@
+---
+import PublicLayout from '../../layouts/PublicLayout.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCategoryBySlug, getSettings, listPublishedProducts } from '../../lib/db';
+
+const slug = Astro.params.slug || '';
+const category = getCategoryBySlug(slug);
+if (!category) return new Response('Kategori tidak ditemukan', { status: 404 });
+
+const settings = getSettings();
+const pageParam = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+const result = listPublishedProducts({ page, perPage: 24, categorySlug: slug });
+const robots = result.total === 0 ? 'noindex,follow' : 'index,follow,max-image-preview:large';
+---
+
+<PublicLayout
+  title={category.seo_title || `${category.name} — ${settings.brand}`}
+  description={category.seo_description || category.short_desc || `Produk kategori ${category.name} di ${settings.brand}.`}
+  path={`/kategori/${category.slug}`}
+  robots={robots}
+>
+  <section class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Beranda</a>
+        <span>/</span>
+        <a href="/kategori">Kategori</a>
+        <span>/</span>
+        <span>{category.name}</span>
+      </nav>
+
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Kategori</div>
+          <h1>{category.name}</h1>
+          <p>{category.intro || category.short_desc}</p>
+        </div>
+        <span style="font-size:14px;color:var(--muted);font-weight:600;">{result.total} produk</span>
+      </div>
+
+      {result.items.length > 0 ? (
+        <div class="grid-products">
+          {result.items.map((product) => (
+            <ProductCard product={product} />
+          ))}
+        </div>
+      ) : (
+        <div class="empty-state">Belum ada produk pada kategori ini.</div>
+      )}
+
+      <Pagination page={result.page} totalPages={result.totalPages} baseUrl={`/kategori/${category.slug}`} />
+    </div>
+  </section>
+</PublicLayout>

@@ -1,0 +1,197 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { hashPassword, verifyCsrf } from '../../lib/auth';
+import { getDb, getSettings, type UserRow } from '../../lib/db';
+
+const db = getDb();
+const settings = getSettings();
+const csrfToken = Astro.locals.csrfToken || '';
+let flashMsg = '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const action = String(fd.get('action') || '');
+
+  if (action === 'create') {
+    const name = String(fd.get('name') || '').trim().slice(0, 100);
+    const email = String(fd.get('email') || '').trim().toLowerCase().slice(0, 140);
+    const company = String(fd.get('company') || '').trim().slice(0, 120);
+    const phone = String(fd.get('phone') || '').trim().slice(0, 40);
+    const pw = String(fd.get('password') || '');
+    if (name.length < 2) {
+      flashType = 'err';
+      flashMsg = 'Nama minimal 2 karakter.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      flashType = 'err';
+      flashMsg = 'Format email tidak valid.';
+    } else if (pw.length < 10) {
+      flashType = 'err';
+      flashMsg = 'Password awal minimal 10 karakter.';
+    } else if (db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(email)) {
+      flashType = 'err';
+      flashMsg = `Email "${email}" sudah terdaftar.`;
+    } else {
+      db.prepare(
+        `INSERT INTO users (email, name, password_hash, role, status, company, phone)
+         VALUES (?, ?, ?, 'member', 'approved', ?, ?)`,
+      ).run(email, name, hashPassword(pw), company, phone);
+      flashMsg = `Akun kontributor "${email}" berhasil dibuat dan langsung aktif.`;
+    }
+  } else {
+    const id = Number.parseInt(String(fd.get('id') || ''), 10);
+    if (id > 0) {
+      if (['approved', 'pending', 'suspended'].includes(action)) {
+        db.prepare("UPDATE users SET status = ? WHERE id = ? AND role = 'member'").run(action, id);
+        if (action !== 'approved') {
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+        }
+        flashMsg = `Status akun diperbarui ke "${action}".`;
+      } else if (action === 'reset_password') {
+        const newPw = String(fd.get('new_password') || '');
+        if (newPw.length < 10) {
+          flashType = 'err';
+          flashMsg = 'Password reset minimal 10 karakter.';
+        } else {
+          db.prepare("UPDATE users SET password_hash = ? WHERE id = ? AND role = 'member'").run(hashPassword(newPw), id);
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+          flashMsg = 'Password akun berhasil direset & sesi lama dikeluarkan.';
+        }
+      } else if (action === 'delete') {
+        db.prepare("DELETE FROM users WHERE id = ? AND role = 'member'").run(id);
+        flashMsg = 'Akun kontributor dihapus.';
+      }
+    }
+  }
+}
+
+const members = db
+  .prepare(
+    `SELECT u.id, u.email, u.name, u.status, u.company, u.phone, u.created_at,
+            (SELECT COUNT(*) FROM articles a WHERE a.owner_id = u.id) AS article_count,
+            (SELECT COUNT(*) FROM products p WHERE p.owner_id = u.id) AS product_count
+     FROM users u
+     WHERE u.role = 'member'
+     ORDER BY CASE WHEN u.status = 'pending' THEN 0 ELSE 1 END, u.id DESC`,
+  )
+  .all() as unknown as (UserRow & { article_count: number; product_count: number })[];
+---
+
+<AdminLayout title="Kelola Tim / Anak Magang">
+  <Fragment slot="actions">
+    <a class="btn" href="/member/login" target="_blank" rel="noopener">Portal Kontributor ↗</a>
+  </Fragment>
+
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  <div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span>
+      Pendaftaran mandiri <code>/member/register</code>: <strong>{settings.allow_member_register === '1' ? 'TERBUKA (perlu approve)' : 'TERTUTUP (hanya Admin yang buat akun)'}</strong>
+    </span>
+    <a class="btn btn-sm" href="/admin/settings">Ubah di Settings</a>
+  </div>
+
+  <form method="post" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <input type="hidden" name="action" value="create" />
+    <div class="panel-head"><h2>+ Buat Akun Anak Magang / Kontributor</h2></div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="nm-name">Nama Lengkap *</label>
+        <input id="nm-name" class="input" type="text" name="name" required placeholder="Contoh: Rina Magang" />
+      </div>
+      <div class="field">
+        <label for="nm-email">Email Login *</label>
+        <input id="nm-email" class="input" type="email" name="email" required placeholder="rina@contoh.com" />
+      </div>
+      <div class="field">
+        <label for="nm-comp">Divisi / Kampus</label>
+        <input id="nm-comp" class="input" type="text" name="company" placeholder="Tim Konten / Magang SEO" />
+      </div>
+      <div class="field">
+        <label for="nm-ph">No. WhatsApp (opsional)</label>
+        <input id="nm-ph" class="input" type="tel" name="phone" placeholder="08xxxxxxxxxx" />
+      </div>
+      <div class="field form-col-full">
+        <label for="nm-pw">Password Awal (min 10 karakter) *</label>
+        <input id="nm-pw" class="input" type="text" name="password" required minlength="10" autocomplete="off" placeholder="Bagikan langsung ke anak magang, lalu minta ganti di Profil" />
+      </div>
+    </div>
+    <div style="margin-top:14px;">
+      <button class="btn btn-primary" type="submit">Buat Akun Kontributor</button>
+    </div>
+  </form>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Daftar Kontributor / Magang ({members.length})</h2></div>
+    {members.length === 0 ? (
+      <p style="color:var(--muted);margin:0;">Belum ada akun kontributor. Gunakan form di atas untuk menambahkan.</p>
+    ) : (
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Kontributor</th>
+              <th>Divisi / WA</th>
+              <th class="num">Artikel</th>
+              <th class="num">Produk</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <tr>
+                <td><strong>{m.name}</strong><br /><small style="color:var(--muted);">{m.email}</small></td>
+                <td>{m.company || '-'}<br /><small style="color:var(--muted);">{m.phone || '-'}</small></td>
+                <td class="num">{m.article_count}</td>
+                <td class="num">{m.product_count}</td>
+                <td>
+                  <span class:list={['badge', m.status === 'approved' ? 'badge-ok' : m.status === 'pending' ? 'badge-warn' : 'badge-err']}>
+                    {m.status}
+                  </span>
+                </td>
+                <td>
+                  <div class="inline-actions" style="flex-wrap:wrap;gap:6px;">
+                    {m.status !== 'approved' && (
+                      <form method="post">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={m.id} />
+                        <input type="hidden" name="action" value="approved" />
+                        <button class="btn btn-sm btn-primary" type="submit">Approve</button>
+                      </form>
+                    )}
+                    {m.status === 'approved' && (
+                      <form method="post">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={m.id} />
+                        <input type="hidden" name="action" value="suspended" />
+                        <button class="btn btn-sm" type="submit">Suspend</button>
+                      </form>
+                    )}
+                    <form method="post" style="display:inline-flex;gap:4px;align-items:center;">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="id" value={m.id} />
+                      <input type="hidden" name="action" value="reset_password" />
+                      <input class="input" type="password" name="new_password" minlength="10" required placeholder="Pass baru (10+)" style="width:128px;min-height:30px;padding:3px 6px;font-size:12px;" />
+                      <button class="btn btn-sm" type="submit">Reset</button>
+                    </form>
+                    <form method="post" onsubmit="return confirm('Hapus akun kontributor ini?');">
+                      <input type="hidden" name="csrf" value={csrfToken} />
+                      <input type="hidden" name="id" value={m.id} />
+                      <input type="hidden" name="action" value="delete" />
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+</AdminLayout>

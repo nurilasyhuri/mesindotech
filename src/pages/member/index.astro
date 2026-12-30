@@ -1,0 +1,140 @@
+---
+import MemberLayout from '../../layouts/MemberLayout.astro';
+import { getDb, type ArticleRow, type ProductRow } from '../../lib/db';
+
+const member = Astro.locals.memberUser!;
+const db = getDb();
+
+const myArticlesCount = (
+  db.prepare('SELECT COUNT(*) AS c FROM articles WHERE owner_id = ?').get(member.id) as { c: number }
+).c;
+const myArticlesPublished = (
+  db.prepare("SELECT COUNT(*) AS c FROM articles WHERE owner_id = ? AND status = 'published'").get(member.id) as { c: number }
+).c;
+const myProductsCount = (
+  db.prepare('SELECT COUNT(*) AS c FROM products WHERE owner_id = ?').get(member.id) as { c: number }
+).c;
+const myProductsPublished = (
+  db.prepare("SELECT COUNT(*) AS c FROM products WHERE owner_id = ? AND status = 'published'").get(member.id) as { c: number }
+).c;
+const myRevisionCount =
+  (
+    db
+      .prepare("SELECT COUNT(*) AS c FROM articles WHERE owner_id = ? AND status = 'draft' AND trim(review_note) != ''")
+      .get(member.id) as { c: number }
+  ).c +
+  (
+    db
+      .prepare("SELECT COUNT(*) AS c FROM products WHERE owner_id = ? AND status = 'draft' AND trim(review_note) != ''")
+      .get(member.id) as { c: number }
+  ).c;
+
+const recentArticles = db
+  .prepare('SELECT id, title, slug, status, review_note, updated_at FROM articles WHERE owner_id = ? ORDER BY id DESC LIMIT 5')
+  .all(member.id) as unknown as ArticleRow[];
+const recentProducts = db
+  .prepare('SELECT id, title, slug, status, review_note, updated_at FROM products WHERE owner_id = ? ORDER BY id DESC LIMIT 5')
+  .all(member.id) as unknown as ProductRow[];
+---
+
+<MemberLayout title="Dashboard Kontributor">
+  <Fragment slot="actions">
+    <a class="btn btn-primary" href="/member/artikel/new">+ Tulis Artikel</a>
+    <a class="btn" href="/member/produk/new">+ Tambah Produk / Jasa</a>
+  </Fragment>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Artikel Saya</div>
+      <div class="kpi-value">{myArticlesCount}</div>
+      <div class="kpi-note">{myArticlesPublished} tayang publik</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Produk / Jasa Saya</div>
+      <div class="kpi-value">{myProductsCount}</div>
+      <div class="kpi-note">{myProductsPublished} tayang publik</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Menunggu Review</div>
+      <div class="kpi-value">{(myArticlesCount - myArticlesPublished) + (myProductsCount - myProductsPublished)}</div>
+      <div class="kpi-note">Status draft</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Catatan Revisi</div>
+      <div class="kpi-value">{myRevisionCount}</div>
+      <div class="kpi-note">Draft dengan feedback admin</div>
+    </div>
+  </div>
+
+  <div class="alert alert-warn">
+    Semua artikel & produk yang kamu kirim masuk sebagai <strong>draft</strong>. Admin akan meninjau sebelum menerbitkan ke publik. Baca <a href="/member/panduan"><strong>Panduan SEO</strong></a> sebelum menulis.
+  </div>
+
+  <div class="two-col-admin">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Artikel Terbaru Saya</h2>
+        <a href="/member/artikel" style="font-size:13px;">Lihat semua →</a>
+      </div>
+      {recentArticles.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Belum ada artikel. Klik <strong>+ Tulis Artikel</strong> untuk mulai membuat draft.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Judul</th><th>Status</th></tr></thead>
+            <tbody>
+              {recentArticles.map((a) => (
+                <tr>
+                  <td>
+                    <a href={`/member/artikel/${a.id}`}><strong>{a.title}</strong></a>
+                    {a.review_note?.trim() && a.status === 'draft' && (
+                      <><br /><small style="color:#9a3412;">Catatan: {a.review_note}</small></>
+                    )}
+                  </td>
+                  <td>
+                    <span class:list={['badge', a.status === 'published' ? 'badge-ok' : a.review_note?.trim() ? 'badge-err' : 'badge-warn']}>
+                      {a.status === 'published' ? 'tayang' : a.review_note?.trim() ? 'revisi' : 'review'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Produk / Jasa Terbaru Saya</h2>
+        <a href="/member/produk" style="font-size:13px;">Lihat semua →</a>
+      </div>
+      {recentProducts.length === 0 ? (
+        <p style="color:var(--muted);margin:0;">Belum ada produk. Klik <strong>+ Tambah Produk / Jasa</strong> untuk menambahkan draft.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Judul</th><th>Status</th></tr></thead>
+            <tbody>
+              {recentProducts.map((p) => (
+                <tr>
+                  <td>
+                    <a href={`/member/produk/${p.id}`}><strong>{p.title}</strong></a>
+                    {p.review_note?.trim() && p.status === 'draft' && (
+                      <><br /><small style="color:#9a3412;">Catatan: {p.review_note}</small></>
+                    )}
+                  </td>
+                  <td>
+                    <span class:list={['badge', p.status === 'published' ? 'badge-ok' : p.review_note?.trim() ? 'badge-err' : 'badge-warn']}>
+                      {p.status === 'published' ? 'tayang' : p.review_note?.trim() ? 'revisi' : 'review'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+</MemberLayout>

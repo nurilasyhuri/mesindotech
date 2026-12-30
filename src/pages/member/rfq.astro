@@ -1,0 +1,18 @@
+---
+// Data RFQ & kontak pembeli dibatasi khusus untuk Admin Panel.
+Astro.response.status = 403;
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Akses Dibatasi</title>
+  </head>
+  <body style="font-family:system-ui,sans-serif;max-width:480px;margin:80px auto;padding:0 20px;color:#0f172a;">
+    <h1>Akses Dibatasi (403)</h1>
+    <p>Data RFQ dan kontak pembeli hanya dapat diakses melalui Admin Panel oleh pengelola utama.</p>
+    <p><a href="/member">← Kembali ke Dashboard Kontributor</a></p>
+  </body>
+</html>

@@ -1,0 +1,61 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { getSettings } from '../lib/db';
+import { absUrl, baseGraph } from '../lib/seo';
+
+const settings = getSettings();
+const pageUrl = absUrl(settings, '/tentang');
+const { orgId, siteId, nodes } = baseGraph(settings);
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    ...nodes,
+    {
+      '@type': 'AboutPage',
+      '@id': `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `Tentang Kami — ${settings.brand}`,
+      description: settings.about_lead,
+      isPartOf: { '@id': siteId },
+      publisher: { '@id': orgId },
+      mainEntity: { '@id': orgId },
+      inLanguage: 'id-ID',
+    },
+  ],
+};
+
+const paragraphs = settings.about_body
+  .split(/\n{2,}/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+---
+
+<PublicLayout
+  title={`Tentang Kami — ${settings.brand}`}
+  description={settings.about_lead}
+  path="/tentang"
+  jsonLd={jsonLd}
+>
+  <section class="section">
+    <div class="container">
+      <div class="narrow-article">
+        <div class="eyebrow">Profil</div>
+        <h1 style="font-size:clamp(1.9rem,3.2vw,2.6rem);margin-bottom:14px;">Tentang {settings.brand}</h1>
+        <p style="font-size:1.1rem;color:var(--ink-body);margin-bottom:24px;">{settings.about_lead}</p>
+
+        <div class="content-panel">
+          <h2>Ruang Lingkup Informasi</h2>
+          {paragraphs.map((p) => <p>{p}</p>)}
+
+          <h2>Wilayah Layanan</h2>
+          <p>{settings.pilot_region}. Hubungi tim kami untuk konfirmasi pengiriman, instalasi, atau survei lokasi proyek.</p>
+
+          <div class="hero-cta-row" style="margin-top:20px;">
+            <a class="btn btn-primary" href="/produk">Jelajahi Katalog</a>
+            <a class="btn btn-outline" href="/kontak">Hubungi Tim</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

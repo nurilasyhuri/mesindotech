@@ -1,0 +1,60 @@
+[
+  {
+    "title": "Kandang Closed House Layer Type H Malang",
+    "category_slug": "bangunan",
+    "location": "Kab. Malang",
+    "price_mode": "consult",
+    "image": "/images/products/bangunan-layer-h-frame.webp",
+    "summary": "Perencanaan dan konstruksi bangunan kandang ayam petelur Layer Type H sistem closed house di Kab. Malang.",
+    "specs": [
+      { "label": "Sistem", "value": "Closed House Layer Type H" },
+      { "label": "Area layanan", "value": "Kab. Malang & sekitar" }
+    ],
+    "checklist": [
+      "Siapkan ukuran lahan bersih dan akses truk material",
+      "Tentukan target kapasitas populasi ayam petelur"
+    ],
+    "faq": [
+      { "q": "Apakah bisa survei lokasi dulu?", "a": "Bisa, jadwalkan survei bersama tim melalui WhatsApp." }
+    ],
+    "tags": ["Bangunan", "Closed House", "Kab. Malang"],
+    "status": "published"
+  },
+  {
+    "title": "Kandang Closed House Broiler Blitar",
+    "category_slug": "bangunan",
+    "location": "Blitar",
+    "price_mode": "consult",
+    "image": "/images/products/bangunan-broiler-flooring.webp",
+    "summary": "Solusi konstruksi bangunan broiler closed house dan sistem lantai flooring untuk peternakan wilayah Blitar.",
+    "specs": [
+      { "label": "Sistem", "value": "Broiler Flooring Closed House" },
+      { "label": "Area layanan", "value": "Blitar & Jawa Timur" }
+    ],
+    "checklist": [
+      "Tentukan kapasitas ekor per periode panen",
+      "Konfirmasi kebutuhan paket struktur saja atau Turnkey EPC"
+    ],
+    "faq": [
+      { "q": "Berapa lama estimasi pembangunan?", "a": "Durasi mengikuti ukuran bangunan dan dicantumkan pada RAB tertulis." }
+    ],
+    "tags": ["Bangunan", "Closed House", "Blitar"],
+    "status": "draft"
+  },
+  {
+    "title": "Climate Controller Agrologic TempTron 610 Kediri",
+    "category_slug": "elektrikal-sparepart",
+    "location": "Kediri",
+    "price_mode": "fixed",
+    "price_amount": 18500000,
+    "image": "/images/products/controller-temptron-610.webp",
+    "image_fit": "contain",
+    "summary": "Pengadaan panel dan climate controller Agrologic TempTron 610 (contoh harga numerik untuk uji Product JSON-LD).",
+    "specs": [
+      { "label": "Model", "value": "TempTron 610 (contoh import)" },
+      { "label": "Area kirim", "value": "Kediri & Jawa Timur" }
+    ],
+    "tags": ["Elektrikal & Sparepart", "Controller", "Kediri"],
+    "status": "draft"
+  }
+]

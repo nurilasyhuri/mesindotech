@@ -1,0 +1,261 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/public.css';
+import { buildWaUrl, getSettings, safeHexColor } from '../lib/db';
+import { absUrl, safeJsonLdString } from '../lib/seo';
+import RfqCartDrawer from '../components/RfqCartDrawer.astro';
+import MobileStickyBar from '../components/MobileStickyBar.astro';
+import AnalyticsTracker from '../components/AnalyticsTracker.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  path?: string;
+  robots?: string;
+  ogType?: 'website' | 'product' | 'article';
+  ogImage?: string;
+  jsonLd?: Record<string, unknown>;
+}
+
+const settings = getSettings();
+const {
+  title,
+  description,
+  path = '/',
+  robots = 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1',
+  ogType = 'website',
+  ogImage = '/images/hero-industrial.webp',
+  jsonLd,
+} = Astro.props;
+
+const canonicalUrl = absUrl(settings, path);
+const absoluteOgImage = absUrl(settings, ogImage);
+const themePreset = settings.theme_preset === 'emerald-editorial' ? 'emerald-editorial' : 'industrial-dark';
+const enableRfqCart = settings.enable_rfq_cart === '1';
+const enableMobileBar = settings.enable_mobile_bar === '1';
+const brandColor = safeHexColor(settings.color_primary, themePreset === 'industrial-dark' ? '#c2410c' : '#096b51');
+const brandDark = safeHexColor(settings.color_primary_dark, themePreset === 'industrial-dark' ? '#020617' : '#073b32');
+const accentColor = safeHexColor(settings.color_accent, themePreset === 'industrial-dark' ? '#ea580c' : '#aa7934');
+const currentPath = Astro.url.pathname;
+const hasWa = Boolean(settings.whatsapp_number.replace(/\D/g, ''));
+const waFloatHref = hasWa
+  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi peralatan kandang atau proyek peternakan.`)
+  : '/kontak';
+
+const navItems = [
+  { label: 'Beranda', href: '/' },
+  { label: 'Produk', href: '/produk' },
+  { label: 'Panduan', href: '/artikel' },
+  { label: 'Kategori', href: '/kategori' },
+  { label: 'Kontak', href: '/kontak' },
+];
+
+const isCurrent = (href: string) => {
+  if (href === '/') return currentPath === '/';
+  return currentPath === href || currentPath.startsWith(`${href}/`);
+};
+
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="id" data-theme={themePreset}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={settings.brand} />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={absoluteOgImage} />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={absoluteOgImage} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <Font cssVariable="--font-display-face" preload />
+    <Font cssVariable="--font-sans-face" preload />
+    {themePreset === 'emerald-editorial' && (
+      <style set:html={`:root{--brand:${brandColor};--brand-dark:${brandDark};--accent:${accentColor};}`} />
+    )}
+    {jsonLd && <script type="application/ld+json" set:html={safeJsonLdString(jsonLd)} />}
+    <AnalyticsTracker />
+  </head>
+  <body class:list={[enableMobileBar && 'has-mobile-bar']}>
+    <a href="#main-content" class="skip-link">Langsung ke konten utama</a>
+
+    <div class="top-strip">
+      <div class="container top-strip-inner">
+        <span>{settings.tagline}</span>
+        <span class="top-strip-meta">{settings.pilot_region}</span>
+      </div>
+    </div>
+
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand-link" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 11 12 4l9 7" />
+              <path d="M5 10v10h14V10" />
+              <path d="M9 20v-6h6v6" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <b>{settings.brand}</b>
+            <small>{settings.pilot_region}</small>
+          </span>
+        </a>
+
+        <nav aria-label="Navigasi utama">
+          <ul class="nav-links">
+            {navItems.map((item) => (
+              <li>
+                <a class="nav-link" href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div class="nav-actions">
+          <form class="nav-search" action="/cari" method="get" role="search">
+            <svg class="nav-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input aria-label="Cari produk atau panduan" name="q" type="search" placeholder="Cari produk..." />
+          </form>
+          {enableRfqCart && (
+            <button type="button" class="nav-rfq-btn" data-rfq-open aria-label="Buka daftar RFQ">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" />
+              </svg>
+              <span class="rfq-cart-badge" hidden>0</span>
+            </button>
+          )}
+          <a class="btn btn-primary btn-sm btn-pill" href="/kontak">Konsultasi</a>
+        </div>
+
+        <button class="nav-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="mobile-drawer" id="nav-toggle-btn">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mobile-drawer" id="mobile-drawer">
+        <form class="nav-search" action="/cari" method="get" role="search">
+          <svg class="nav-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input aria-label="Cari produk atau panduan" name="q" type="search" placeholder="Cari produk atau panduan..." />
+        </form>
+        <ul>
+          {navItems.map((item) => (
+            <li>
+              <a class="nav-link" href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a class="btn btn-primary" style="width:100%" href={waFloatHref}>Konsultasi Sekarang</a>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <h2>{settings.brand}</h2>
+            <p>{settings.footer_note}</p>
+          </div>
+          <div>
+            <h3>Katalog</h3>
+            <ul class="footer-links">
+              <li><a href="/produk">Semua Produk</a></li>
+              <li><a href="/kategori">Kategori</a></li>
+              <li><a href="/tag">Topik</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Informasi</h3>
+            <ul class="footer-links">
+              <li><a href="/artikel">Panduan Teknis</a></li>
+              <li><a href="/tentang">Tentang Kami</a></li>
+              <li><a href="/kontak">Kontak & RFQ</a></li>
+              <li><a href="/member/login">Portal Member</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Hubungi</h3>
+            {settings.phone_display && (
+              <p>
+                <a href={waFloatHref}>WhatsApp: {settings.phone_display}</a>
+              </p>
+            )}
+            {settings.email && (
+              <p>
+                <a href={`mailto:${settings.email}`}>{settings.email}</a>
+              </p>
+            )}
+            {settings.address && <p>{settings.address}</p>}
+            {!settings.phone_display && !settings.email && !settings.address && (
+              <p><a href="/kontak">Lihat halaman kontak</a></p>
+            )}
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div class="container footer-bottom-inner">
+          <span>© {year} {settings.brand}</span>
+          <span>{settings.copyright_label}</span>
+        </div>
+      </div>
+    </footer>
+
+    {hasWa && (
+      <a class="wa-float" href={waFloatHref} aria-label={`Konsultasi WhatsApp ${settings.brand}`} rel="noopener">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M20.5 3.5A11.8 11.8 0 0 0 12 0C5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6A11.9 11.9 0 0 0 12 24c6.6 0 12-5.4 12-12 0-3.2-1.2-6.2-3.5-8.5zM12 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A9.8 9.8 0 1 1 21.8 12c0 5.4-4.4 9.8-9.8 9.8zm5.4-7.3c-.3-.1-1.8-.9-2-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a8 8 0 0 1-2.4-1.5 8.8 8.8 0 0 1-1.6-2c-.2-.3 0-.4.1-.6l.4-.5.3-.5v-.5c-.1-.2-.7-1.6-.9-2.2s-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.4 3.4 0 0 0-1 2.5c0 1.5 1.1 2.9 1.2 3.1s2.1 3.2 5.1 4.5c.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4s.3-1.3.2-1.4-.3-.2-.6-.3z" />
+        </svg>
+      </a>
+    )}
+
+    {enableRfqCart && <RfqCartDrawer />}
+    {enableMobileBar && <MobileStickyBar />}
+
+    <script is:inline>
+      const btn = document.getElementById('nav-toggle-btn');
+      const drawer = document.getElementById('mobile-drawer');
+      if (btn && drawer) {
+        btn.addEventListener('click', () => {
+          const open = drawer.classList.toggle('is-open');
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+      }
+      document.addEventListener('error', (e) => {
+        const el = e.target;
+        if (el instanceof HTMLImageElement && !el.dataset.recovered) {
+          el.dataset.recovered = '1';
+          el.src = '/images/hero-industrial.webp';
+        }
+      }, true);
+    </script>
+  </body>
+</html>

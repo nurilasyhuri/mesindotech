@@ -1,0 +1,136 @@
+---
+import MemberLayout from '../../../layouts/MemberLayout.astro';
+import { verifyCsrf } from '../../../lib/auth';
+import { getDb, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { saveValidatedImageUpload } from '../../../lib/uploads';
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+const categories = db.prepare('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC').all() as unknown as CategoryRow[];
+let errorMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const title = String(fd.get('title') || '').trim();
+  const baseSlug = slugifyText(title);
+  const slug = baseSlug ? `${baseSlug}-m${member.id}-${Date.now().toString(36)}` : '';
+  const categoryIdRaw = Number.parseInt(String(fd.get('category_id') || ''), 10);
+  const categoryId = Number.isNaN(categoryIdRaw) ? null : categoryIdRaw;
+  const location = String(fd.get('location') || member.company || 'Indonesia').trim();
+  const unit = String(fd.get('unit') || 'Unit').trim();
+  const priceMode = fd.get('price_mode') === 'fixed' ? 'fixed' : 'consult';
+  const priceRaw = Number.parseInt(String(fd.get('price_amount') || ''), 10);
+  const priceAmount = priceMode === 'fixed' && !Number.isNaN(priceRaw) && priceRaw > 0 ? priceRaw : null;
+  const summary = String(fd.get('summary') || '').trim();
+  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const tagsRaw = String(fd.get('tags') || '');
+  let imageUrl = '/images/hero-industrial.webp';
+
+  const file = fd.get('image_file');
+  if (file instanceof File && file.size > 0) {
+    const up = await saveValidatedImageUpload(file);
+    if (!up.ok) errorMsg = up.error;
+    else imageUrl = up.url;
+  }
+
+  if (!errorMsg) {
+    if (title.length < 3 || !slug) {
+      errorMsg = 'Judul minimal 3 karakter.';
+    } else {
+      // Security invariant: member listings are ALWAYS forced to 'draft' and owned by member.id
+      const info = db
+        .prepare(
+          `INSERT INTO products (
+            slug, title, category_id, location, region_key, unit, min_order, availability,
+            price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+            status, owner_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'Sesuai diskusi', 'Konfirmasi via RFQ', ?, ?, 'Minta Penawaran', ?, 'cover', ?, ?, ?, 'draft', ?, date('now'), date('now'))`,
+        )
+        .run(
+          slug,
+          title,
+          categoryId,
+          location,
+          slugifyText(location.split(',')[0] || 'nasional') || 'nasional',
+          unit,
+          priceMode === 'fixed' && priceAmount ? 'fixed' : 'consult',
+          priceAmount,
+          imageUrl,
+          title,
+          summary,
+          bodyIntro,
+          member.id,
+        );
+      const newId = Number(info.lastInsertRowid);
+      if (tagsRaw.trim()) syncProductTags(newId, tagsRaw.split(','));
+      return Astro.redirect(`/member/produk/${newId}?saved=1`, 302);
+    }
+  }
+}
+---
+
+<MemberLayout title="Ajukan Produk / Jasa">
+  <Fragment slot="actions">
+    <a class="btn" href="/member/produk">← Kembali</a>
+  </Fragment>
+
+  {errorMsg && <div class="alert alert-err">{errorMsg}</div>}
+
+  <form method="post" enctype="multipart/form-data" class="panel">
+    <input type="hidden" name="csrf" value={csrfToken} />
+    <div class="form-grid">
+      <div class="field">
+        <label for="mp-title">Judul Produk / Jasa *</label>
+        <input id="mp-title" class="input" type="text" name="title" required placeholder="Contoh: Jasa Bubut Poros Pompa Bekasi" />
+      </div>
+      <div class="field">
+        <label for="mp-cat">Kategori</label>
+        <select id="mp-cat" class="select" name="category_id">
+          <option value="">-- Pilih kategori --</option>
+          {categories.map((c) => <option value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="mp-loc">Lokasi / Wilayah Layanan</label>
+        <input id="mp-loc" class="input" type="text" name="location" value={member.company || 'Indonesia'} />
+      </div>
+      <div class="field">
+        <label for="mp-unit">Satuan</label>
+        <input id="mp-unit" class="input" type="text" name="unit" value="Unit / Proyek" />
+      </div>
+      <div class="field">
+        <label for="mp-pm">Mode Harga</label>
+        <select id="mp-pm" class="select" name="price_mode">
+          <option value="consult">Minta Penawaran</option>
+          <option value="fixed">Harga Tetap (IDR)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mp-pa">Nominal Harga (opsional)</label>
+        <input id="mp-pa" class="input" type="number" name="price_amount" min="0" placeholder="Contoh: 2500000" />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-img">Foto Produk / Jasa (JPG/PNG/WebP, maks 3 MB)</label>
+        <input id="mp-img" class="input" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-tags">Tags (pisahkan koma)</label>
+        <input id="mp-tags" class="input" type="text" name="tags" placeholder="machining, pompa, bekasi" />
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-sum">Ringkasan Singkat *</label>
+        <textarea id="mp-sum" class="textarea" name="summary" required></textarea>
+      </div>
+      <div class="field form-col-full">
+        <label for="mp-body">Detail Teknis</label>
+        <textarea id="mp-body" class="textarea" name="body_intro"></textarea>
+      </div>
+    </div>
+    <p style="font-size:12.5px;color:var(--muted);margin:14px 0;">Pengajuan baru otomatis berstatus <strong>draft</strong> menunggu persetujuan admin.</p>
+    <button class="btn btn-primary" type="submit">Kirim Pengajuan</button>
+  </form>
+</MemberLayout>

@@ -1,0 +1,96 @@
+---
+import MemberLayout from '../../layouts/MemberLayout.astro';
+import { hashPassword, verifyCsrf, verifyPassword } from '../../lib/auth';
+import { getDb } from '../../lib/db';
+
+const db = getDb();
+const member = Astro.locals.memberUser!;
+const csrfToken = Astro.locals.memberCsrfToken || '';
+let flashMsg = '';
+let flashType: 'ok' | 'err' = 'ok';
+
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  if (!verifyCsrf(String(fd.get('csrf') || ''), csrfToken)) {
+    return new Response('Invalid CSRF token', { status: 403 });
+  }
+  const action = String(fd.get('action') || 'profile');
+  if (action === 'password') {
+    const oldPw = String(fd.get('current_password') || '');
+    const newPw = String(fd.get('new_password') || '');
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(member.id) as { password_hash: string } | undefined;
+    if (!row || !verifyPassword(oldPw, row.password_hash)) {
+      flashType = 'err';
+      flashMsg = 'Password saat ini salah.';
+    } else if (newPw.length < 10) {
+      flashType = 'err';
+      flashMsg = 'Password baru minimal 10 karakter.';
+    } else {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPw), member.id);
+      flashMsg = 'Password berhasil diperbarui.';
+    }
+  } else {
+    const name = String(fd.get('name') || '').trim().slice(0, 100);
+    const company = String(fd.get('company') || '').trim().slice(0, 120);
+    const phone = String(fd.get('phone') || '').trim().slice(0, 40);
+    if (name.length < 2) {
+      flashType = 'err';
+      flashMsg = 'Nama minimal 2 karakter.';
+    } else {
+      db.prepare('UPDATE users SET name = ?, company = ?, phone = ? WHERE id = ?').run(name, company, phone, member.id);
+      flashMsg = 'Profil berhasil diperbarui.';
+    }
+  }
+}
+
+const current = db.prepare('SELECT name, email, company, phone FROM users WHERE id = ?').get(member.id) as {
+  name: string;
+  email: string;
+  company: string;
+  phone: string;
+};
+---
+
+<MemberLayout title="Profil & Password">
+  {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
+
+  <div class="two-col-admin">
+    <form method="post" class="panel">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="profile" />
+      <div class="panel-head"><h2>Data Profil</h2></div>
+      <div class="field" style="margin-bottom:12px;">
+        <label>Email</label>
+        <input class="input" type="email" value={current.email} disabled />
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="mp-name">Nama Lengkap *</label>
+        <input id="mp-name" class="input" type="text" name="name" required value={current.name} />
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="mp-comp">Perusahaan / Bengkel</label>
+        <input id="mp-comp" class="input" type="text" name="company" value={current.company} />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="mp-ph">Nomor WhatsApp</label>
+        <input id="mp-ph" class="input" type="tel" name="phone" value={current.phone} />
+      </div>
+      <button class="btn btn-primary" type="submit">Simpan Profil</button>
+    </form>
+
+    <form method="post" class="panel">
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="password" />
+      <div class="panel-head"><h2>Ganti Password</h2></div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="pw-cur">Password Saat Ini</label>
+        <input id="pw-cur" class="input" type="password" name="current_password" required autocomplete="current-password" />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="pw-new">Password Baru (min 10 karakter)</label>
+        <input id="pw-new" class="input" type="password" name="new_password" required minlength="10" autocomplete="new-password" />
+      </div>
+      <button class="btn" type="submit">Perbarui Password</button>
+    </form>
+  </div>
+</MemberLayout>
