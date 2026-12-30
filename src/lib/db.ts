@@ -625,6 +625,31 @@ async function getDriver(): Promise<RawDriver> {
           );
         });
       }
+
+      // One-time owner credential sync from Vercel env vars (never hardcoded, runs once only)
+      const ADMIN_SYNC_VERSION = 'owner-sync-20261230-1';
+      if (bootEmail && bootPassword.length >= 10) {
+        const syncRes = await drv.query("SELECT value FROM settings WHERE key = 'admin_sync_version'");
+        const curSync = String((syncRes.rows[0] as { value?: unknown })?.value || '');
+        if (curSync !== ADMIN_SYNC_VERSION) {
+          const salt = randomBytes(16).toString('hex');
+          const hash = `scrypt:${salt}:${scryptSync(bootPassword, salt, 64).toString('hex')}`;
+          await drv.withTransaction(async (tx) => {
+            const adminRow = await tx.queryOne<{ id: number }>("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1");
+            if (adminRow) {
+              await tx.execute(
+                "UPDATE users SET email = $1, password_hash = $2, status = 'approved' WHERE id = $3",
+                [bootEmail, hash, adminRow.id],
+              );
+              await tx.execute('DELETE FROM sessions WHERE user_id = $1', [adminRow.id]);
+            }
+            await tx.execute(
+              "INSERT INTO settings (key, value) VALUES ('admin_sync_version', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+              [ADMIN_SYNC_VERSION],
+            );
+          });
+        }
+      }
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;

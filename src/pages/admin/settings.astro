@@ -17,17 +17,34 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'password') {
     const oldPw = String(fd.get('current_password') || '');
+    const newEmail = String(fd.get('new_email') || '').trim().toLowerCase();
     const newPw = String(fd.get('new_password') || '');
-    const row = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [user.id]);
+    const row = await queryOne<{ email: string; password_hash: string }>('SELECT email, password_hash FROM users WHERE id = $1', [user.id]);
     if (!row || !verifyPassword(oldPw, row.password_hash)) {
       flashType = 'err';
       flashMsg = 'Password saat ini salah.';
-    } else if (newPw.length < 10) {
+    } else if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      flashType = 'err';
+      flashMsg = 'Format email baru tidak valid.';
+    } else if (newPw && newPw.length < 10) {
       flashType = 'err';
       flashMsg = 'Password baru minimal 10 karakter.';
+    } else if (!newEmail && !newPw) {
+      flashType = 'err';
+      flashMsg = 'Isi email baru dan/atau password baru.';
     } else {
-      await execute('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPassword(newPw), user.id]);
-      flashMsg = 'Password admin berhasil diperbarui.';
+      const targetEmail = newEmail || row.email;
+      const emailTaken = newEmail
+        ? await queryOne('SELECT id FROM users WHERE lower(email) = lower($1) AND id != $2', [newEmail, user.id])
+        : null;
+      if (emailTaken) {
+        flashType = 'err';
+        flashMsg = `Email "${newEmail}" sudah dipakai akun lain.`;
+      } else {
+        const nextHash = newPw ? hashPassword(newPw) : row.password_hash;
+        await execute('UPDATE users SET email = $1, password_hash = $2 WHERE id = $3', [targetEmail, nextHash, user.id]);
+        flashMsg = 'Kredensial login admin berhasil diperbarui.';
+      }
     }
   } else {
     const minTag = Math.max(1, Number.parseInt(String(fd.get('min_tag_index_count') || '2'), 10) || 2);
@@ -213,15 +230,19 @@ const settings = await getSettings();
   <form method="post" class="panel" style="max-width:520px;">
     <input type="hidden" name="csrf" value={csrfToken} />
     <input type="hidden" name="action" value="password" />
-    <div class="panel-head"><h2>Ganti Password Admin</h2></div>
+    <div class="panel-head"><h2>Ganti Email / Password Admin</h2></div>
     <div class="field" style="margin-bottom:12px;">
-      <label for="pw-old">Password Saat Ini</label>
+      <label for="em-new">Email Login Admin (kosongkan jika tidak diganti)</label>
+      <input id="em-new" class="input" type="email" name="new_email" placeholder={user.email} autocomplete="username" />
+    </div>
+    <div class="field" style="margin-bottom:12px;">
+      <label for="pw-old">Password Saat Ini *</label>
       <input id="pw-old" class="input" type="password" name="current_password" required autocomplete="current-password" />
     </div>
     <div class="field" style="margin-bottom:14px;">
-      <label for="pw-new">Password Baru (min 10 karakter)</label>
-      <input id="pw-new" class="input" type="password" name="new_password" required minlength="10" autocomplete="new-password" />
+      <label for="pw-new">Password Baru (opsional, min 10 karakter)</label>
+      <input id="pw-new" class="input" type="password" name="new_password" minlength="10" autocomplete="new-password" />
     </div>
-    <button class="btn" type="submit">Perbarui Password</button>
+    <button class="btn" type="submit">Perbarui Email / Password</button>
   </form>
 </AdminLayout>
