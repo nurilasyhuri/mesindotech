@@ -10,7 +10,7 @@ const latestProducts = await queryAll<ProductRow>(
    FROM products p
    LEFT JOIN categories c ON c.id = p.category_id
    WHERE p.status = 'published'
-   ORDER BY CASE WHEN c.slug = 'sparepart-motor' THEN 1 ELSE 0 END, p.id ASC
+   ORDER BY CASE WHEN c.slug = 'komponen-perawatan-motor' THEN 1 ELSE 0 END, p.id ASC
    LIMIT 8`,
 );
 const categories = await getCategoriesWithCount(true);
@@ -81,7 +81,7 @@ const jsonLd = {
           <div class="hero-photo-frame">
             <img
               src="/images/hero-home-bg.webp"
-              alt="Fasilitas workshop repair, rewinding dan balancing PT Mesindo Teknisia"
+              alt="Area kerja servis dinamo 3 phase, gulung ulang stator dan balancing MESINDOTECH"
               loading="eager"
               fetchpriority="high"
               width="720"
@@ -89,7 +89,7 @@ const jsonLd = {
             />
             <div class="hero-photo-caption">
               <span class="hero-caption-dot" aria-hidden="true"></span>
-              <span>{settings.pilot_region} · ISO 9001:2015 · IEEE · EASA</span>
+              <span>{settings.pilot_region} · Dinamo · Pompa · Gearbox · VFD</span>
             </div>
           </div>
         </div>
@@ -103,23 +103,23 @@ const jsonLd = {
         <div class="trust-grid">
           <div class="trust-card">
             <span class="trust-num">01</span>
-            <h3>Inspection & Testing</h3>
-            <p>Analisa awal nameplate, Megger, PI, surge test, dan kondisi mekanikal.</p>
+            <h3>Cek Gejala & Nameplate</h3>
+            <p>Analisa foto nameplate, keluhan trip/panas, serta hasil ukur megger awal.</p>
           </div>
           <div class="trust-card">
             <span class="trust-num">02</span>
-            <h3>RFQ Multi-Item</h3>
-            <p>Kumpulkan beberapa layanan atau sparepart untuk satu penawaran resmi.</p>
+            <h3>Estimasi & RFQ Tertulis</h3>
+            <p>Gabungkan beberapa layanan atau komponen dalam satu permintaan penawaran.</p>
           </div>
           <div class="trust-card">
             <span class="trust-num">03</span>
-            <h3>Rewinding & Overhaul</h3>
-            <p>Pengerjaan VPI Class H, balancing 150 ton, dan CNC machining presisi.</p>
+            <h3>Gulung Ulang & Overhaul</h3>
+            <p>Pengerjaan stator/rotor, pompa submersible, gearbox, dan balancing dinamis.</p>
           </div>
           <div class="trust-card">
             <span class="trust-num">04</span>
-            <h3>Test Bench & Garansi</h3>
-            <p>Laporan hasil uji resmi dan garansi pekerjaan sesuai kontrak tertulis.</p>
+            <h3>Uji Akhir & Laporan</h3>
+            <p>Catatan hasil ukur sebelum-sesudah servis dan konfirmasi tertulis sebelum kirim.</p>
           </div>
         </div>
       </div>
@@ -130,9 +130,9 @@ const jsonLd = {
     <div class="container">
       <div class="section-head">
         <div>
-          <div class="eyebrow">Layanan & Sparepart</div>
-          <h2>Katalog Jasa Industri & Suku Cadang</h2>
-          <p>Repair, rewinding, overhaul, balancing, machining, marine engineering, dan material motor listrik.</p>
+          <div class="eyebrow">Layanan & Komponen</div>
+          <h2>Servis Dinamo, Pompa, Gearbox & Drive</h2>
+          <p>Fokus pada kebutuhan pabrik FMCG, cold storage, HVAC gedung, IPAL/STP, dan manufaktur.</p>
         </div>
         <a class="section-link" href="/produk">Lihat semua layanan →</a>
       </div>
@@ -153,9 +153,9 @@ const jsonLd = {
     <div class="container">
       <div class="section-head">
         <div>
-          <div class="eyebrow">Divisi</div>
-          <h2>Kategori Layanan & Produk</h2>
-          <p>Telusuri solusi engineering PT Mesindo Teknisia sesuai kebutuhan pabrik atau armada Anda.</p>
+          <div class="eyebrow">Kategori</div>
+          <h2>Solusi Perawatan Mesin Putar</h2>
+          <p>Pilih layanan MESINDOTECH berdasarkan jenis mesin atau kendala produksi yang sedang dihadapi.</p>
         </div>
         <a class="section-link" href="/kategori">Semua kategori →</a>
       </div>
@@ -177,9 +177,9 @@ const jsonLd = {
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">Panduan Engineering</div>
-            <h2>Artikel & Referensi Teknis</h2>
-            <p>Pembahasan rewinding HV/LV, dynamic balancing, machining, transformer, dan overhaul industri.</p>
+            <div class="eyebrow">Panduan Praktis</div>
+            <h2>Artikel Diagnosa & Perawatan Mesin</h2>
+            <p>Checklist uji megger, estimasi biaya gulung ulang per kW, tanda bearing aus, dan troubleshooting VFD.</p>
           </div>
           <a class="section-link" href="/artikel">Semua panduan →</a>
         </div>

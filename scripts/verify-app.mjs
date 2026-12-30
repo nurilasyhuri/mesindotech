@@ -66,7 +66,7 @@ for (const path of ['/admin', '/admin/', '/admin/produk', '//admin', '//admin/pr
 console.log('PASS 4: Unauthenticated /admin and encoded/double-slash bypasses blocked');
 
 // 5. Public product strict JSON-LD (consultation -> WebPage, no leaked debug comment)
-const prodRes = await req('/produk/electro-motor');
+const prodRes = await req('/produk/gulung-ulang-stator-dinamo-3-phase-lv');
 assert.equal(prodRes.status, 200);
 const prodHtml = await prodRes.text();
 assert.ok(prodHtml.includes('"@type":"WebPage"'), 'Consultation product should emit WebPage schema');
@@ -199,9 +199,9 @@ for (const route of ['/admin/import-artikel', '/admin/scheduler', '/admin/seo/me
   const r = await req(route, { headers: { Cookie: cookie } });
   assert.equal(r.status, 200, `${route} expected 200, got ${r.status}`);
 }
-const checkLinkedProd = await req('/produk/kawat-tembaga-enamel');
+const checkLinkedProd = await req('/produk/gulung-ulang-stator-dinamo-3-phase-lv');
 const linkedHtml = await checkLinkedProd.text();
-assert.ok(linkedHtml.includes('class="auto-internal-link"'), 'Expected active internal link rule to render on kawat-tembaga-enamel page');
+assert.ok(linkedHtml.includes('class="auto-internal-link"'), 'Expected active internal link rule to render on gulung-ulang-stator-dinamo-3-phase-lv page');
 assert.ok(linkedHtml.includes('data-rfq-add'), 'Expected + RFQ cart button on product detail page');
 
 // 11c. /api/track + /api/rfq work and block invalid events

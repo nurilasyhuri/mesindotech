@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes, scryptSync } from 'node:crypto';
 import pg from 'pg';
+import { PKP_ARTICLES, PKP_CATALOG_VERSION, PKP_CATEGORIES, PKP_INTERNAL_LINKS, PKP_PRODUCTS } from './pkp-catalog';
 
 // Keep DATE/TIMESTAMPTZ/INT8 consistent across pg and PGlite
 pg.types.setTypeParser(20, (v: string) => Number(v)); // INT8 / BIGINT / COUNT(*)
@@ -533,6 +534,96 @@ async function getDriver(): Promise<RawDriver> {
             [bootEmail, 'Owner Admin', hash],
           );
         }
+      }
+
+      // One-time idempotent PKP catalog swap (preserves users, sessions, inquiries, analytics, site_url, and intern-owned drafts)
+      const pkpRes = await drv.query("SELECT value FROM settings WHERE key = 'pkp_catalog_version'");
+      const curPkp = String((pkpRes.rows[0] as { value?: unknown })?.value || '');
+      if (curPkp !== PKP_CATALOG_VERSION) {
+        await drv.withTransaction(async (tx) => {
+          await tx.execute('DELETE FROM product_tags WHERE product_id IN (SELECT id FROM products WHERE owner_id IS NULL)');
+          await tx.execute('DELETE FROM products WHERE owner_id IS NULL');
+          await tx.execute('DELETE FROM articles WHERE owner_id IS NULL');
+          await tx.execute('DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM product_tags)');
+          await tx.execute('DELETE FROM categories');
+          await tx.execute('DELETE FROM internal_links');
+
+          const catIdBySlug = new Map<string, number>();
+          for (const c of PKP_CATEGORIES) {
+            const row = await tx.queryOne<{ id: number }>(
+              `INSERT INTO categories (slug, name, short_desc, intro, image, image_fit, alt, seo_title, seo_description, sort_order)
+               VALUES ($1,$2,$3,$4,$5,'cover',$6,$7,$8,$9)
+               RETURNING id`,
+              [c.slug, c.name, c.short_desc, c.intro, c.image, c.alt, c.seo_title, c.seo_description, c.sort_order],
+            );
+            if (row) catIdBySlug.set(c.slug, Number(row.id));
+          }
+
+          for (const p of PKP_PRODUCTS) {
+            const prod = await tx.queryOne<{ id: number }>(
+              `INSERT INTO products (
+                 slug, title, category_id, location, region_key, unit, min_order, availability,
+                 price_mode, price_amount, price_label, image, image_fit, alt, summary, body_intro,
+                 specs_json, checklist_json, faq_json, internal_note, review_note, wa_message,
+                 seo_title, seo_description, status, publish_at, created_at, updated_at
+               ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'consult',NULL,'Minta Penawaran',$9,$10,$11,$12,$13,$14,$15,$16,'','','',$17,$18,'published','',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+               ON CONFLICT (slug) DO NOTHING
+               RETURNING id`,
+              [
+                p.slug, p.title, catIdBySlug.get(p.category_slug) ?? null, p.location, p.region_key, p.unit, p.min_order, p.availability,
+                p.image, p.image_fit, p.alt, p.summary, p.body_intro,
+                JSON.stringify(p.specs), JSON.stringify(p.checklist), JSON.stringify(p.faq),
+                p.seo_title, p.seo_description,
+              ],
+            );
+            if (prod) {
+              for (const tagName of p.tags) {
+                const tagSlug = slugifyText(tagName);
+                if (!tagSlug) continue;
+                const tagRow = await tx.queryOne<{ id: number }>(
+                  `INSERT INTO tags (slug, name) VALUES ($1, $2)
+                   ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+                   RETURNING id`,
+                  [tagSlug, tagName],
+                );
+                if (tagRow) {
+                  await tx.execute(
+                    'INSERT INTO product_tags (product_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+                    [prod.id, tagRow.id],
+                  );
+                }
+              }
+            }
+          }
+
+          for (const a of PKP_ARTICLES) {
+            await tx.execute(
+              `INSERT INTO articles (
+                 slug, title, excerpt, category_id, image, alt, read_time, sections_json,
+                 seo_title, seo_description, status, publish_at, review_note, created_at, updated_at
+               ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'published','','',to_char(CURRENT_DATE,'YYYY-MM-DD'),to_char(CURRENT_DATE,'YYYY-MM-DD'))
+               ON CONFLICT (slug) DO NOTHING`,
+              [
+                a.slug, a.title, a.excerpt, catIdBySlug.get(a.category_slug) ?? null, a.image, a.alt, a.read_time,
+                JSON.stringify(a.sections), a.seo_title, a.seo_description,
+              ],
+            );
+          }
+
+          for (const il of PKP_INTERNAL_LINKS) {
+            await tx.execute(
+              `INSERT INTO internal_links (keyword, target_url, max_per_page, is_active)
+               VALUES ($1, $2, $3, 1)
+               ON CONFLICT (keyword) DO NOTHING`,
+              [il.keyword, il.target_url, il.max_per_page],
+            );
+          }
+
+          await tx.execute(
+            "INSERT INTO settings (key, value) VALUES ('pkp_catalog_version', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            [PKP_CATALOG_VERSION],
+          );
+        });
       }
     })().catch((err) => {
       schemaReadyPromise = null;
