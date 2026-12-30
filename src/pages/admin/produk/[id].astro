@@ -15,6 +15,7 @@ import {
   type ProductRow,
   type SpecItem,
 } from '../../../lib/db';
+import { buildCatalogIndex, pillTone, scoreProduct } from '../../../lib/content-score';
 import { decideProductSchema } from '../../../lib/seo';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
@@ -149,6 +150,9 @@ const specsLines = parseJsonArray<SpecItem>(product.specs_json).map((s) => `${s.
 const checklistLines = parseJsonArray<string>(product.checklist_json).join('\n');
 const faqLines = parseJsonArray<FaqItem>(product.faq_json).map((f) => `${f.q} | ${f.a}`).join('\n');
 const schemaDecision = decideProductSchema(product, settings);
+const allProductsForIdx = await queryAll<ProductRow>('SELECT * FROM products');
+const allArticlesForIdx = await queryAll<import('../../../lib/db').ArticleRow>('SELECT * FROM articles');
+const seoAudit = scoreProduct(product, settings, buildCatalogIndex(allProductsForIdx, allArticlesForIdx, settings.brand));
 ---
 
 <AdminLayout title="Edit Produk">
@@ -166,6 +170,26 @@ const schemaDecision = decideProductSchema(product, settings);
       Draft dikirim oleh kontributor: <strong>{product.owner_name}</strong> ({product.owner_email})
     </div>
   )}
+
+  <div class="panel">
+    <div class="audit-summary-strip">
+      <div class="audit-summary-pills">
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.seo)}`]}>SEO {seoAudit.seo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.aeo)}`]}>AEO {seoAudit.aeo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.geo)}`]}>GEO {seoAudit.geo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.readability)}`]}>Readability {seoAudit.readability}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.teknis)}`]}>Teknis {seoAudit.teknis}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.gabungan)}`]}>Gabungan {seoAudit.gabungan}%</span>
+      </div>
+      <div class="inline-actions">
+        <button class="btn btn-sm btn-prompt" style="width:auto;" type="button" data-copy-prompt={seoAudit.promptText}>📋 Prompt</button>
+        <a class="btn btn-sm btn-audit-outline" href={`/admin/seo/audit?kind=produk&id=${product.id}`}>Audit & Konflik</a>
+      </div>
+    </div>
+    <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted);">
+      {seoAudit.wordCount} kata · Meta {seoAudit.metaLen} karakter · Fokus: <strong>{seoAudit.focusKeyword}</strong> · Konflik: <strong>{seoAudit.conflicts.length}</strong>
+    </p>
+  </div>
 
   <div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
     <span>

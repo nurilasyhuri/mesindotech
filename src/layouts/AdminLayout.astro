@@ -54,6 +54,7 @@ const isActive = (href: string) => {
           <a href="/admin/scheduler" aria-current={isActive('/admin/scheduler') ? 'page' : undefined}>Scheduler</a>
 
           <div class="admin-nav-group">SEO Intelligence</div>
+          <a href="/admin/seo/audit" aria-current={isActive('/admin/seo/audit') ? 'page' : undefined}>Skor SEO/AEO/GEO</a>
           <a href="/admin/seo/metadata" aria-current={isActive('/admin/seo/metadata') ? 'page' : undefined}>Audit Metadata</a>
           <a href="/admin/seo/teknis" aria-current={isActive('/admin/seo/teknis') ? 'page' : undefined}>Audit Teknis & Crawler</a>
           <a href="/admin/seo/schema" aria-current={isActive('/admin/seo/schema') ? 'page' : undefined}>Schema</a>
@@ -111,6 +112,19 @@ const isActive = (href: string) => {
           }
         });
       }
+      document.addEventListener('click', async (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-copy-prompt]') : null;
+        if (!btn) return;
+        const text = btn.getAttribute('data-copy-prompt') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = btn.textContent;
+          btn.textContent = '✓ Prompt disalin';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        } catch {
+          window.prompt('Salin prompt optimasi:', text);
+        }
+      });
     </script>
   </body>
 </html>

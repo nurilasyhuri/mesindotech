@@ -468,6 +468,167 @@ a:hover {
   align-items: center;
 }
 
+/* SEO / AEO / GEO / Readability Scoring Cells */
+.audit-cell {
+  min-width: 228px;
+  max-width: 268px;
+}
+
+.audit-meta {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+
+.score-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.score-pill--pass {
+  background: #15803d;
+}
+
+.score-pill--warn {
+  background: #eab308;
+  color: #1f2937;
+}
+
+.score-pill--fail {
+  background: #dc2626;
+}
+
+.score-pill--neutral {
+  background: #64748b;
+  color: #fff;
+}
+
+.audit-status {
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.audit-status--pass {
+  color: #15803d;
+}
+
+.audit-status--fail {
+  color: #dc2626;
+}
+
+.audit-focus {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 6px;
+  line-height: 1.35;
+}
+
+.btn-prompt {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.btn-prompt:hover {
+  background: #dbeafe;
+}
+
+.score-details {
+  margin-top: 5px;
+  font-size: 11.5px;
+}
+
+.score-details summary {
+  cursor: pointer;
+  color: #1d4ed8;
+  font-weight: 600;
+  user-select: none;
+}
+
+.score-details ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.score-details li.is-pass {
+  color: #15803d;
+}
+
+.score-details li.is-fail {
+  color: #b91c1c;
+}
+
+.audit-stack {
+  display: grid;
+  gap: 5px;
+  min-width: 132px;
+}
+
+.btn-audit-outline {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e40af;
+  border-color: #60a5fa;
+  background: #fff;
+}
+
+.btn-audit-outline:hover {
+  background: #eff6ff;
+}
+
+.action-stack {
+  display: grid;
+  gap: 5px;
+  min-width: 94px;
+}
+
+.action-stack .btn,
+.action-stack form {
+  width: 100%;
+}
+
+.audit-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.audit-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 /* Mobile admin drawer */
 .admin-menu-btn {
   display: none;

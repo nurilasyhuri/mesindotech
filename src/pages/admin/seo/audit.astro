@@ -1,0 +1,173 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { buildCatalogIndex, pillTone, scoreArticle, scoreProduct } from '../../../lib/content-score';
+import { getSettings, queryAll, type ArticleRow, type ProductRow } from '../../../lib/db';
+
+const kind = Astro.url.searchParams.get('kind') === 'artikel' ? 'artikel' : 'produk';
+const id = Number.parseInt(Astro.url.searchParams.get('id') || '0', 10);
+
+const settings = await getSettings();
+const allProducts = await queryAll<ProductRow>('SELECT * FROM products ORDER BY id DESC');
+const allArticles = await queryAll<ArticleRow>('SELECT * FROM articles ORDER BY id DESC');
+const catalogIndex = buildCatalogIndex(allProducts, allArticles, settings.brand);
+
+const targetProduct = kind === 'produk' && id > 0 ? allProducts.find((p) => Number(p.id) === id) : undefined;
+const targetArticle = kind === 'artikel' && id > 0 ? allArticles.find((a) => Number(a.id) === id) : undefined;
+
+const singleAudit = targetProduct
+  ? scoreProduct(targetProduct, settings, catalogIndex)
+  : targetArticle
+    ? scoreArticle(targetArticle, settings, catalogIndex)
+    : null;
+
+const allAudits = !singleAudit
+  ? [
+      ...allProducts.map((p) => scoreProduct(p, settings, catalogIndex)),
+      ...allArticles.map((a) => scoreArticle(a, settings, catalogIndex)),
+    ].sort((a, b) => a.gabungan - b.gabungan)
+  : [];
+
+const avg = (arr: number[]) => (arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : 0);
+---
+
+<AdminLayout title={singleAudit ? `Audit Halaman: ${singleAudit.title}` : 'Audit Skor SEO / AEO / GEO'}>
+  <Fragment slot="actions">
+    {singleAudit ? (
+      <>
+        <a class="btn" href={`/admin/${singleAudit.kind}/${singleAudit.id}`}>← Edit Halaman</a>
+        <a class="btn" href="/admin/seo/audit">Semua Halaman</a>
+      </>
+    ) : (
+      <>
+        <a class="btn" href="/admin/produk">Produk</a>
+        <a class="btn" href="/admin/artikel">Artikel</a>
+      </>
+    )}
+  </Fragment>
+
+  {singleAudit ? (
+    <>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">SEO</div>
+          <div class="kpi-value">{singleAudit.seo}%</div>
+          <div class="kpi-note">{singleAudit.passed90 ? 'Lolos target ≥90' : 'Target ≥90'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AEO (AI Answer)</div>
+          <div class="kpi-value">{singleAudit.aeo}%</div>
+          <div class="kpi-note">FAQ, heading & ringkasan</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">GEO (Generative)</div>
+          <div class="kpi-value">{singleAudit.geo}%</div>
+          <div class="kpi-note">Entitas, metrik & kedalaman</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Gabungan</div>
+          <div class="kpi-value">{singleAudit.gabungan}%</div>
+          <div class="kpi-note">Readability {singleAudit.readability}% · Teknis {singleAudit.teknis}%</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Rincian Pemeriksaan ({singleAudit.wordCount} kata · Meta {singleAudit.metaLen} kar)</h2>
+          <button class="btn btn-sm btn-prompt" style="width:auto;" type="button" data-copy-prompt={singleAudit.promptText}>📋 Copy Prompt Optimasi</button>
+        </div>
+        <p style="font-size:13px;color:var(--muted);margin-top:0;">Keyword fokus: <strong>{singleAudit.focusKeyword}</strong> · Slug: <code>/{singleAudit.kind}/{singleAudit.slug}</code></p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Pilar</th><th>Pemeriksaan</th><th>Status</th><th class="num">Poin</th><th>Saran</th></tr></thead>
+            <tbody>
+              {singleAudit.checks.map((c) => (
+                <tr>
+                  <td><span class="badge badge-muted">{c.pillar}</span></td>
+                  <td><strong>{c.label}</strong></td>
+                  <td><span class:list={['badge', c.passed ? 'badge-ok' : 'badge-err']}>{c.passed ? 'Lolos' : 'Perbaiki'}</span></td>
+                  <td class="num">{c.points}/{c.maxPoints}</td>
+                  <td style="color:var(--muted);font-size:13px;">{c.hint}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="konflik">
+        <div class="panel-head"><h2>Scan Konflik / Kanibalisasi ({singleAudit.conflicts.length})</h2></div>
+        {singleAudit.conflicts.length === 0 ? (
+          <div class="alert alert-ok" style="margin:0;">Aman — tidak ditemukan title/meta duplikat atau keyword yang bertabrakan berat (&ge;55% kemiripan).</div>
+        ) : (
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Tipe</th><th>Judul</th><th>Alasan</th><th class="num">Kemiripan</th></tr></thead>
+              <tbody>
+                {singleAudit.conflicts.map((cf) => (
+                  <tr>
+                    <td><span class="badge badge-muted">{cf.kind}</span></td>
+                    <td><a href={`/admin/${cf.kind}/${cf.id}`}><strong>{cf.title}</strong></a><br /><small style="color:var(--muted);">/{cf.kind}/{cf.slug}</small></td>
+                    <td>{cf.reason}</td>
+                    <td class="num"><span class="badge badge-warn">{cf.overlap}%</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  ) : (
+    <>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Rata-rata SEO</div>
+          <div class="kpi-value">{avg(allAudits.map((x) => x.seo))}%</div>
+          <div class="kpi-note">{allAudits.length} halaman total</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rata-rata AEO</div>
+          <div class="kpi-value">{avg(allAudits.map((x) => x.aeo))}%</div>
+          <div class="kpi-note">Siap dikutip jawaban AI</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rata-rata GEO</div>
+          <div class="kpi-value">{avg(allAudits.map((x) => x.geo))}%</div>
+          <div class="kpi-note">Entitas & kedalaman teknis</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Lolos Semua ≥90</div>
+          <div class="kpi-value">{allAudits.filter((x) => x.passed90).length}</div>
+          <div class="kpi-note">{allAudits.filter((x) => !x.passed90).length} perlu ditingkatkan</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Skor Seluruh Halaman (Diurutkan dari yang Terendah)</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Halaman</th><th>Tipe</th><th>SEO</th><th>AEO</th><th>GEO</th><th>Read</th><th>Teknis</th><th>Gabungan</th><th>Konflik</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+              {allAudits.map((a) => (
+                <tr>
+                  <td><a href={`/admin/${a.kind}/${a.id}`}><strong>{a.title}</strong></a><br /><small style="color:var(--muted);">{a.wordCount} kata · meta {a.metaLen}</small></td>
+                  <td><span class="badge badge-muted">{a.kind}</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.seo)}`]}>{a.seo}%</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.aeo)}`]}>{a.aeo}%</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.geo)}`]}>{a.geo}%</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.readability)}`]}>{a.readability}%</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.teknis)}`]}>{a.teknis}%</span></td>
+                  <td><span class:list={['score-pill', `score-pill--${pillTone(a.gabungan)}`]}>{a.gabungan}%</span></td>
+                  <td>{a.conflicts.length > 0 ? <span class="badge badge-warn">{a.conflicts.length}</span> : <span class="badge badge-ok">0</span>}</td>
+                  <td><a class="btn btn-sm btn-audit-outline" href={`/admin/seo/audit?kind=${a.kind}&id=${a.id}`}>Rincian</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )}
+</AdminLayout>

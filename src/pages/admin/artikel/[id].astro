@@ -1,7 +1,8 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { execute, queryAll, queryOne, slugifyText, type ArticleRow, type CategoryRow } from '../../../lib/db';
+import { buildCatalogIndex, pillTone, scoreArticle } from '../../../lib/content-score';
+import { execute, getSettings, queryAll, queryOne, slugifyText, type ArticleRow, type CategoryRow, type ProductRow } from '../../../lib/db';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
 if (Number.isNaN(id) || id < 1) return new Response('Invalid ID', { status: 400 });
@@ -52,6 +53,10 @@ const article = await queryOne<ArticleRow & { owner_name?: string | null; owner_
 );
 if (!article) return new Response('Artikel tidak ditemukan', { status: 404 });
 const categories = await queryAll<CategoryRow>('SELECT id, name FROM categories ORDER BY sort_order ASC, name ASC');
+const settings = await getSettings();
+const allProductsForIdx = await queryAll<ProductRow>('SELECT * FROM products');
+const allArticlesForIdx = await queryAll<ArticleRow>('SELECT * FROM articles');
+const seoAudit = scoreArticle(article, settings, buildCatalogIndex(allProductsForIdx, allArticlesForIdx, settings.brand));
 let formattedJson = article.sections_json;
 try {
   formattedJson = JSON.stringify(JSON.parse(article.sections_json), null, 2);
@@ -73,6 +78,26 @@ try {
       Draft dikirim oleh kontributor: <strong>{article.owner_name}</strong> ({article.owner_email})
     </div>
   )}
+
+  <div class="panel">
+    <div class="audit-summary-strip">
+      <div class="audit-summary-pills">
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.seo)}`]}>SEO {seoAudit.seo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.aeo)}`]}>AEO {seoAudit.aeo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.geo)}`]}>GEO {seoAudit.geo}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.readability)}`]}>Readability {seoAudit.readability}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.teknis)}`]}>Teknis {seoAudit.teknis}%</span>
+        <span class:list={['score-pill', `score-pill--${pillTone(seoAudit.gabungan)}`]}>Gabungan {seoAudit.gabungan}%</span>
+      </div>
+      <div class="inline-actions">
+        <button class="btn btn-sm btn-prompt" style="width:auto;" type="button" data-copy-prompt={seoAudit.promptText}>📋 Prompt</button>
+        <a class="btn btn-sm btn-audit-outline" href={`/admin/seo/audit?kind=artikel&id=${article.id}`}>Audit & Konflik</a>
+      </div>
+    </div>
+    <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted);">
+      {seoAudit.wordCount} kata · Meta {seoAudit.metaLen} karakter · Fokus: <strong>{seoAudit.focusKeyword}</strong> · Konflik: <strong>{seoAudit.conflicts.length}</strong>
+    </p>
+  </div>
 
   <form method="post" class="panel">
     <input type="hidden" name="csrf" value={csrfToken} />

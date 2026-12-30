@@ -1,8 +1,8 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { displayPrice, execute, getSettings, queryAll, queryOne, safeImageUrl, type CategoryRow, type ProductRow } from '../../../lib/db';
-import { decideProductSchema } from '../../../lib/seo';
+import { buildCatalogIndex, pillTone, scoreProduct } from '../../../lib/content-score';
+import { displayPrice, execute, getSettings, queryAll, queryOne, safeImageUrl, type ArticleRow, type CategoryRow, type ProductRow } from '../../../lib/db';
 
 const settings = await getSettings();
 const csrfToken = Astro.locals.csrfToken || '';
@@ -63,13 +63,16 @@ const products = await queryAll<ProductRow>(
   params,
 );
 
+const allProductsForIndex = await queryAll<ProductRow>('SELECT * FROM products');
+const allArticlesForIndex = await queryAll<ArticleRow>('SELECT * FROM articles');
+const catalogIndex = buildCatalogIndex(allProductsForIndex, allArticlesForIndex, settings.brand);
 const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categories ORDER BY sort_order ASC, name ASC');
 ---
 
-<AdminLayout title="Kelola Produk">
+<AdminLayout title="Kelola Produk & Skor SEO">
   <Fragment slot="actions">
+    <a class="btn" href="/admin/seo/audit">Ringkasan Skor</a>
     <a class="btn btn-primary" href="/admin/produk/new">+ Tambah Produk</a>
-    <a class="btn" href="/admin/import">Bulk Import</a>
   </Fragment>
 
   {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
@@ -82,7 +85,7 @@ const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categ
         <option value="published" selected={statusFilter === 'published'}>Published</option>
         <option value="draft" selected={statusFilter === 'draft'}>Draft</option>
       </select>
-      <select class="select" style="max-width:200px;" name="cat">
+      <select class="select" style="max-width:220px;" name="cat">
         <option value="">Semua kategori</option>
         {categories.map((c) => (
           <option value={c.slug} selected={catFilter === c.slug}>{c.name}</option>
@@ -90,61 +93,102 @@ const categories = await queryAll<CategoryRow>('SELECT id, slug, name FROM categ
       </select>
       <button class="btn" type="submit">Filter</button>
       {(q || statusFilter || catFilter) && <a class="btn btn-sm" href="/admin/produk">Reset</a>}
-      <span style="margin-left:auto;color:var(--muted);font-size:13px;">{products.length} produk</span>
+      <span style="margin-left:auto;color:var(--muted);font-size:13px;">{products.length} item</span>
     </form>
 
     <div class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Foto</th>
-            <th>Produk & Slug</th>
-            <th>Kategori</th>
-            <th>Harga</th>
-            <th>Schema</th>
-            <th>Status</th>
+            <th>Produk</th>
+            <th>Kategori & Harga</th>
+            <th>Status & Tanggal</th>
+            <th>Skor SEO / AEO / GEO</th>
+            <th>Teknis & Audit</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {products.length === 0 ? (
-            <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">Tidak ada produk yang cocok.</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Tidak ada produk yang cocok.</td></tr>
           ) : (
             products.map((p) => {
-              const schema = decideProductSchema(p, settings);
+              const audit = scoreProduct(p, settings, catalogIndex);
               return (
                 <tr>
-                  <td><img class="row-thumb" src={safeImageUrl(p.image)} alt="" /></td>
-                  <td>
-                    <a href={`/admin/produk/${p.id}`}><strong>{p.title}</strong></a><br />
-                    <small style="color:var(--muted);">/produk/{p.slug} · {p.location}</small>
-                  </td>
-                  <td>{p.category_name || '-'}</td>
-                  <td>{displayPrice(p)}</td>
-                  <td>
-                    <span class:list={['badge', schema.type === 'Product' ? 'badge-ok' : 'badge-muted']} title={schema.reason}>
-                      {schema.type}
-                    </span>
+                  <td style="min-width:220px;">
+                    <div style="display:flex;gap:10px;align-items:flex-start;">
+                      <img class="row-thumb" src={safeImageUrl(p.image)} alt="" />
+                      <div>
+                        <a href={`/admin/produk/${p.id}`}><strong>{p.title}</strong></a><br />
+                        <small style="color:var(--muted);word-break:break-word;">{p.slug}</small>
+                      </div>
+                    </div>
                   </td>
                   <td>
+                    <span style="font-size:13px;">{p.category_name || '-'}</span><br />
+                    <strong style="font-size:12.5px;color:var(--muted);">{displayPrice(p)}</strong>
+                  </td>
+                  <td style="white-space:nowrap;">
                     <span class:list={['badge', p.status === 'published' ? 'badge-ok' : 'badge-warn']}>
-                      {p.status}
-                    </span>
+                      {p.status === 'published' ? 'Sudah tayang' : 'Draft'}
+                    </span><br />
+                    <small style="color:var(--muted);">{String(p.updated_at).slice(0, 10)}</small>
+                  </td>
+                  <td class="audit-cell">
+                    <div class="audit-meta">
+                      Deskripsi: <strong>{audit.wordCount}</strong> kata<br />
+                      Meta: <strong>{audit.metaLen}</strong> karakter
+                    </div>
+                    <div class="score-pills">
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.seo)}`]}>SEO {audit.seo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.aeo)}`]}>AEO {audit.aeo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.geo)}`]}>GEO {audit.geo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.readability)}`]}>Readability {audit.readability}%</span>
+                    </div>
+                    <div class:list={['audit-status', audit.passed90 ? 'audit-status--pass' : 'audit-status--fail']}>
+                      {audit.passed90 ? 'Lolos: semua skor ≥ 90' : 'Belum lolos: skor di bawah 90'}
+                    </div>
+                    <div class="audit-focus">Fokus: {audit.focusKeyword}</div>
+                    <button class="btn btn-sm btn-prompt" type="button" data-copy-prompt={audit.promptText}>📋 Prompt</button>
+                    <details class="score-details">
+                      <summary>Rincian ({audit.checks.filter((c) => c.passed).length}/{audit.checks.length})</summary>
+                      <ul>
+                        {audit.checks.map((c) => (
+                          <li class={c.passed ? 'is-pass' : 'is-fail'}>
+                            <strong>[{c.pillar}]</strong> {c.label}{!c.passed ? ` — ${c.hint}` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   </td>
                   <td>
-                    <div class="inline-actions">
-                      <a class="btn btn-sm" href={`/admin/produk/${p.id}`}>Edit</a>
+                    <div class="audit-stack">
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.teknis)}`]}>Teknis {audit.teknis}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.gabungan)}`]}>Gabungan {audit.gabungan}%</span>
+                      <a class="btn btn-sm btn-audit-outline" href={`/admin/seo/audit?kind=produk&id=${p.id}`}>Audit halaman</a>
+                      <a class="btn btn-sm" href={`/admin/seo/audit?kind=produk&id=${p.id}#konflik`} style="text-align:center;">
+                        {audit.conflicts.length > 0 ? `Scan konflik (${audit.conflicts.length})` : 'Scan konflik (aman)'}
+                      </a>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="action-stack">
+                      {p.status === 'published' && (
+                        <a class="btn btn-sm" href={`/produk/${p.slug}`} target="_blank" rel="noopener">Lihat</a>
+                      )}
+                      <a class="btn btn-sm btn-audit-outline" href={`/admin/produk/${p.id}`}>Edit</a>
                       <form method="post">
                         <input type="hidden" name="csrf" value={csrfToken} />
                         <input type="hidden" name="id" value={p.id} />
                         <input type="hidden" name="action" value="toggle" />
-                        <button class="btn btn-sm" type="submit">{p.status === 'published' ? 'Draft' : 'Publish'}</button>
+                        <button class="btn btn-sm" style="width:100%;" type="submit">{p.status === 'published' ? 'Jadikan Draft' : 'Publish'}</button>
                       </form>
                       <form method="post" onsubmit="return confirm('Hapus produk ini permanen?');">
                         <input type="hidden" name="csrf" value={csrfToken} />
                         <input type="hidden" name="id" value={p.id} />
                         <input type="hidden" name="action" value="delete" />
-                        <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                        <button class="btn btn-sm btn-danger" style="width:100%;" type="submit">Hapus</button>
                       </form>
                     </div>
                   </td>

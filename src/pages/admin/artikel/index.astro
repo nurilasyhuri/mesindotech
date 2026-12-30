@@ -1,8 +1,10 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { execute, queryAll, queryOne, type ArticleRow } from '../../../lib/db';
+import { buildCatalogIndex, pillTone, scoreArticle } from '../../../lib/content-score';
+import { execute, getSettings, queryAll, queryOne, safeImageUrl, type ArticleRow, type ProductRow } from '../../../lib/db';
 
+const settings = await getSettings();
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
 
@@ -32,10 +34,13 @@ const articles = await queryAll<ArticleRow>(
    LEFT JOIN categories c ON c.id = a.category_id
    ORDER BY a.updated_at DESC, a.id DESC`,
 );
+const allProductsForIndex = await queryAll<ProductRow>('SELECT * FROM products');
+const catalogIndex = buildCatalogIndex(allProductsForIndex, articles, settings.brand);
 ---
 
-<AdminLayout title="Panduan / Artikel">
+<AdminLayout title="Panduan / Artikel & Skor SEO">
   <Fragment slot="actions">
+    <a class="btn" href="/admin/seo/audit">Ringkasan Skor</a>
     <a class="btn btn-primary" href="/admin/artikel/new">+ Tulis Artikel</a>
   </Fragment>
 
@@ -46,45 +51,98 @@ const articles = await queryAll<ArticleRow>(
       <table class="data-table">
         <thead>
           <tr>
-            <th>Judul</th>
+            <th>Artikel</th>
             <th>Kategori</th>
-            <th>Diperbarui</th>
-            <th>Status</th>
+            <th>Status & Tanggal</th>
+            <th>Skor SEO / AEO / GEO</th>
+            <th>Teknis & Audit</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {articles.length === 0 ? (
-            <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel.</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel.</td></tr>
           ) : (
-            articles.map((a) => (
-              <tr>
-                <td>
-                  <a href={`/admin/artikel/${a.id}`}><strong>{a.title}</strong></a><br />
-                  <small style="color:var(--muted);">/artikel/{a.slug}</small>
-                </td>
-                <td>{a.category_name || '-'}</td>
-                <td>{a.updated_at.slice(0, 10)}</td>
-                <td><span class:list={['badge', a.status === 'published' ? 'badge-ok' : 'badge-warn']}>{a.status}</span></td>
-                <td>
-                  <div class="inline-actions">
-                    <a class="btn btn-sm" href={`/admin/artikel/${a.id}`}>Edit</a>
-                    <form method="post">
-                      <input type="hidden" name="csrf" value={csrfToken} />
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="action" value="toggle" />
-                      <button class="btn btn-sm" type="submit">{a.status === 'published' ? 'Draft' : 'Publish'}</button>
-                    </form>
-                    <form method="post" onsubmit="return confirm('Hapus artikel ini?');">
-                      <input type="hidden" name="csrf" value={csrfToken} />
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="action" value="delete" />
-                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            ))
+            articles.map((a) => {
+              const audit = scoreArticle(a, settings, catalogIndex);
+              return (
+                <tr>
+                  <td style="min-width:220px;">
+                    <div style="display:flex;gap:10px;align-items:flex-start;">
+                      <img class="row-thumb" src={safeImageUrl(a.image)} alt="" />
+                      <div>
+                        <a href={`/admin/artikel/${a.id}`}><strong>{a.title}</strong></a><br />
+                        <small style="color:var(--muted);word-break:break-word;">{a.slug}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{a.category_name || '-'}</td>
+                  <td style="white-space:nowrap;">
+                    <span class:list={['badge', a.status === 'published' ? 'badge-ok' : 'badge-warn']}>
+                      {a.status === 'published' ? 'Sudah tayang' : 'Draft'}
+                    </span><br />
+                    <small style="color:var(--muted);">{String(a.updated_at).slice(0, 10)}</small>
+                  </td>
+                  <td class="audit-cell">
+                    <div class="audit-meta">
+                      Isi: <strong>{audit.wordCount}</strong> kata<br />
+                      Meta: <strong>{audit.metaLen}</strong> karakter
+                    </div>
+                    <div class="score-pills">
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.seo)}`]}>SEO {audit.seo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.aeo)}`]}>AEO {audit.aeo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.geo)}`]}>GEO {audit.geo}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.readability)}`]}>Readability {audit.readability}%</span>
+                    </div>
+                    <div class:list={['audit-status', audit.passed90 ? 'audit-status--pass' : 'audit-status--fail']}>
+                      {audit.passed90 ? 'Lolos: semua skor ≥ 90' : 'Belum lolos: skor di bawah 90'}
+                    </div>
+                    <div class="audit-focus">Fokus: {audit.focusKeyword}</div>
+                    <button class="btn btn-sm btn-prompt" type="button" data-copy-prompt={audit.promptText}>📋 Prompt</button>
+                    <details class="score-details">
+                      <summary>Rincian ({audit.checks.filter((c) => c.passed).length}/{audit.checks.length})</summary>
+                      <ul>
+                        {audit.checks.map((c) => (
+                          <li class={c.passed ? 'is-pass' : 'is-fail'}>
+                            <strong>[{c.pillar}]</strong> {c.label}{!c.passed ? ` — ${c.hint}` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </td>
+                  <td>
+                    <div class="audit-stack">
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.teknis)}`]}>Teknis {audit.teknis}%</span>
+                      <span class:list={['score-pill', `score-pill--${pillTone(audit.gabungan)}`]}>Gabungan {audit.gabungan}%</span>
+                      <a class="btn btn-sm btn-audit-outline" href={`/admin/seo/audit?kind=artikel&id=${a.id}`}>Audit halaman</a>
+                      <a class="btn btn-sm" href={`/admin/seo/audit?kind=artikel&id=${a.id}#konflik`} style="text-align:center;">
+                        {audit.conflicts.length > 0 ? `Scan konflik (${audit.conflicts.length})` : 'Scan konflik (aman)'}
+                      </a>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="action-stack">
+                      {a.status === 'published' && (
+                        <a class="btn btn-sm" href={`/artikel/${a.slug}`} target="_blank" rel="noopener">Lihat</a>
+                      )}
+                      <a class="btn btn-sm btn-audit-outline" href={`/admin/artikel/${a.id}`}>Edit</a>
+                      <form method="post">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="action" value="toggle" />
+                        <button class="btn btn-sm" style="width:100%;" type="submit">{a.status === 'published' ? 'Jadikan Draft' : 'Publish'}</button>
+                      </form>
+                      <form method="post" onsubmit="return confirm('Hapus artikel ini?');">
+                        <input type="hidden" name="csrf" value={csrfToken} />
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="action" value="delete" />
+                        <button class="btn btn-sm btn-danger" style="width:100%;" type="submit">Hapus</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>

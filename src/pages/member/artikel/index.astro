@@ -1,7 +1,10 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
 import { verifyCsrf } from '../../../lib/auth';
-import { execute, queryAll, safeImageUrl, type ArticleRow } from '../../../lib/db';
+import { pillTone, scoreArticle } from '../../../lib/content-score';
+import { execute, getSettings, queryAll, safeImageUrl, type ArticleRow } from '../../../lib/db';
+
+const settings = await getSettings();
 
 const member = Astro.locals.memberUser!;
 const csrfToken = Astro.locals.memberCsrfToken || '';
@@ -48,6 +51,7 @@ const articles = await queryAll<ArticleRow>(
             <th>Cover</th>
             <th>Judul Artikel</th>
             <th>Kategori</th>
+            <th>Cek Kualitas SEO</th>
             <th>Diperbarui</th>
             <th>Status</th>
             <th>Aksi</th>
@@ -55,9 +59,11 @@ const articles = await queryAll<ArticleRow>(
         </thead>
         <tbody>
           {articles.length === 0 ? (
-            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel. Klik <strong>+ Tulis Artikel</strong> untuk mulai menulis draft.</td></tr>
+            <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">Belum ada artikel. Klik <strong>+ Tulis Artikel</strong> untuk mulai menulis draft.</td></tr>
           ) : (
-            articles.map((a) => (
+            articles.map((a) => {
+              const audit = scoreArticle(a, settings);
+              return (
               <tr>
                 <td><img class="row-thumb" src={safeImageUrl(a.image)} alt="" /></td>
                 <td>
@@ -68,6 +74,24 @@ const articles = await queryAll<ArticleRow>(
                   )}
                 </td>
                 <td>{a.category_name || '-'}</td>
+                <td class="audit-cell">
+                  <div class="audit-meta">{audit.wordCount} kata · Meta {audit.metaLen} kar</div>
+                  <div class="score-pills">
+                    <span class:list={['score-pill', `score-pill--${pillTone(audit.seo)}`]}>SEO {audit.seo}%</span>
+                    <span class:list={['score-pill', `score-pill--${pillTone(audit.aeo)}`]}>AEO {audit.aeo}%</span>
+                    <span class:list={['score-pill', `score-pill--${pillTone(audit.geo)}`]}>GEO {audit.geo}%</span>
+                    <span class:list={['score-pill', `score-pill--${pillTone(audit.readability)}`]}>Read {audit.readability}%</span>
+                  </div>
+                  <details class="score-details">
+                    <summary>Rincian</summary>
+                    <ul>
+                      {audit.checks.filter((c) => !c.passed).slice(0, 5).map((c) => (
+                        <li class="is-fail">[{c.pillar}] {c.hint}</li>
+                      ))}
+                      {audit.checks.every((c) => c.passed) && <li class="is-pass">Semua cek dasar lulus.</li>}
+                    </ul>
+                  </details>
+                </td>
                 <td>{a.updated_at.slice(0, 10)}</td>
                 <td>
                   <span class:list={['badge', a.status === 'published' ? 'badge-ok' : a.review_note?.trim() ? 'badge-err' : 'badge-warn']}>
@@ -86,7 +110,8 @@ const articles = await queryAll<ArticleRow>(
                   </div>
                 </td>
               </tr>
-            ))
+              );
+            })
           )}
         </tbody>
       </table>
