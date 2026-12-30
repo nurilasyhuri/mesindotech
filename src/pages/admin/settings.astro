@@ -33,7 +33,7 @@ if (Astro.request.method === 'POST') {
   } else {
     const minTag = Math.max(1, Number.parseInt(String(fd.get('min_tag_index_count') || '2'), 10) || 2);
     saveSettings({
-      brand: String(fd.get('brand') || '').trim() || 'AgroTernak Indonesia',
+      brand: String(fd.get('brand') || '').trim() || 'MESINDOTECH',
       tagline: String(fd.get('tagline') || '').trim(),
       hero_badge: String(fd.get('hero_badge') || '').trim(),
       hero_title: String(fd.get('hero_title') || '').trim(),

@@ -1,7 +1,7 @@
-# DESIGN.md — AgroTernak CMS
+# DESIGN.md — MESINDOTECH Platform
 
 ## Direction
-Surface/job: Public pSEO catalog & RFQ platform for Indonesian modern poultry farm equipment (`AgroTernak Indonesia`), plus a quiet operator-focused `/admin` CMS.
+Surface/job: Public pSEO catalog & RFQ platform for Indonesian industrial motor repair, rewinding & maintenance (`MESINDOTECH`), plus a quiet owner-focused `/admin` CMS and restricted `/member` contributor portal.
 Reference transfer: `paketumrahku.biz.id` architectural & pSEO rhythm — emerald `#096b51` / `#073b32`, warm ivory `#fbf8f0`, muted gold `#e7c985` / `#aa7934`, arch-framed hero SVG, 4-column catalog grid, category tiles, breadcrumb detail page with specs table + checklist + FAQ + related items + prefilled WhatsApp CTA, dynamic sitemaps, strict JSON-LD schema engine.
 Improvements over reference:
 - Single-line desktop navbar (5 links + search + CTA, zero wrapping).

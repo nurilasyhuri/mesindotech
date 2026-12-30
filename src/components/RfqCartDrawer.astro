@@ -138,7 +138,7 @@ const waNum = settings.whatsapp_number.replace(/\D/g, '');
           const title = document.createElement('strong');
           title.textContent = it.title;
           const meta = document.createElement('small');
-          meta.textContent = it.category || 'Peralatan Kandang';
+          meta.textContent = it.category || 'Layanan Industri';
           info.append(title, meta);
 
           const controls = document.createElement('div');
@@ -244,7 +244,7 @@ const waNum = settings.whatsapp_number.replace(/\D/g, '');
     waBtn?.addEventListener('click', () => {
       const items = loadCart();
       const wa = drawer.dataset.wa || '';
-      const brand = drawer.dataset.brand || 'AgroTernak Indonesia';
+      const brand = drawer.dataset.brand || 'MESINDOTECH';
       if (!wa || items.length === 0) return;
       const lines = items.map((it) => `- ${it.title} (${it.qty || 1}x)`).join('\n');
       const notes = (document.getElementById('rfq-notes')?.value || '').trim();

@@ -5,7 +5,7 @@ const settings = getSettings();
 const path = Astro.url.pathname;
 const enableCart = settings.enable_rfq_cart === '1';
 const waHref = settings.whatsapp_number
-  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi peralatan kandang atau proyek peternakan.`)
+  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi servis dinamo, pompa, atau mesin industri.`)
   : '/kontak';
 
 const isActive = (prefix: string) => (prefix === '/' ? path === '/' : path === prefix || path.startsWith(`${prefix}/`));

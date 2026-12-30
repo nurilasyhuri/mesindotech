@@ -40,21 +40,21 @@ export interface SiteSettings {
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
-  brand: 'AgroTernak Indonesia',
-  tagline: 'Solusi Peralatan Kandang Ayam Modern',
-  hero_badge: 'KATALOG PETERNAKAN',
-  hero_title: 'Rencanakan Kandang Ayam Modern Lebih Terukur',
+  brand: 'MESINDOTECH',
+  tagline: 'Pusat Servis Dinamo, Pompa & Drive Industri',
+  hero_badge: 'SERVIS & MAINTENANCE INDUSTRI',
+  hero_title: 'Servis Dinamo, Gulung Ulang & Overhaul Mesin Industri',
   hero_subtitle:
-    'Jelajahi konstruksi closed house, kandang baterai otomatis, climate controller, heater, dosing pump, dan panduan teknis peternakan.',
-  site_url: process.env.SITE_URL || 'http://127.0.0.1:4322',
+    'Layanan servis dinamo 3 phase, gulung ulang stator & rotor, perbaikan pompa submersible, overhaul blower & gearbox, serta balancing dinamis.',
+  site_url: process.env.SITE_URL || 'http://127.0.0.1:4323',
   phone_display: '0851-8300-5070',
   whatsapp_number: '6285183005070',
-  email: '',
-  address: 'Malang & Jawa Timur',
-  pilot_region: 'Malang & Jawa Timur',
+  email: 'halo@mesindotech.id',
+  address: 'Jakarta & Jaringan Layanan Industri Nasional',
+  pilot_region: 'Layanan Industri Nasional',
   footer_note:
-    'Katalog peralatan kandang modern & konstruksi closed house. Harga, stok, dan spesifikasi teknis dikonfirmasi tertulis sebelum pemesanan.',
-  copyright_label: 'AgroTernak Hybrid Platform',
+    'Layanan servis dinamo industri, gulung ulang stator/rotor, pompa, blower & drive. Estimasi biaya dan jadwal pengerjaan dikonfirmasi tertulis sebelum eksekusi.',
+  copyright_label: 'MESINDOTECH Platform',
   color_primary: '#096b51',
   color_primary_dark: '#073b32',
   color_accent: '#aa7934',
@@ -74,11 +74,11 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   ga4_id: '',
   meta_pixel_id: '',
   about_lead:
-    'AgroTernak Indonesia menyediakan katalog informasi peralatan kandang ayam modern, konstruksi bangunan closed house, serta panduan persiapan proyek bagi peternak.',
+    'MESINDOTECH menyediakan layanan servis motor listrik industri, gulung ulang stator dan rotor, perbaikan pompa, overhaul gearbox, serta panduan teknis perawatan mesin pabrik.',
   about_body:
-    'Setiap halaman produk menyajikan komponen penting yang perlu diperiksa sebelum pengajuan penawaran tertulis (RFQ), mencakup spesifikasi utama, daftar verifikasi lapangan, serta tanya jawab teknis.\n\nSeluruh harga, ketersediaan stok, jadwal pengiriman, dan rincian instalasi dikonfirmasi langsung melalui tim konsultasi resmi sebelum transaksi dilakukan.',
+    'Setiap halaman layanan menyajikan komponen teknis yang perlu diperiksa sebelum pengajuan penawaran tertulis (RFQ), mencakup spesifikasi utama, daftar inspeksi lapangan, serta tanya jawab teknis.\n\nSeluruh estimasi biaya, ketersediaan suku cadang, jadwal pengerjaan, dan rincian pengiriman dikonfirmasi langsung melalui tim teknis resmi sebelum eksekusi dilakukan.',
   contact_lead:
-    'Siapkan rencana lokasi proyek, jenis kandang (Layer/Broiler/Pullet), target populasi ekor, atau daftar suku cadang yang dibutuhkan agar tim dapat membantu lebih cepat.',
+    'Siapkan foto nameplate (kW/HP, RPM, Volt), gejala kerusakan atau hasil ukur megger, serta lokasi pabrik agar tim teknis kami dapat memberikan estimasi lebih cepat.',
 };
 
 export interface CategoryRow {

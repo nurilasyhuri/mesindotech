@@ -50,7 +50,7 @@ if (Astro.request.method === 'POST') {
 
 const hasWa = Boolean(settings.whatsapp_number.replace(/\D/g, ''));
 const waHref = hasWa
-  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi kebutuhan peralatan kandang / proyek peternakan.`)
+  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi servis dinamo, pompa, atau mesin industri.`)
   : '';
 
 const pageUrl = absUrl(settings, '/kontak');
@@ -118,7 +118,7 @@ const jsonLd = {
             </div>
             <div class="field">
               <label for="k-subject">Topik / Produk</label>
-              <input id="k-subject" class="input" type="text" name="subject" value={formState.subject || formState.product_slug} placeholder="Contoh: Kandang Layer H / Egg Grader" />
+              <input id="k-subject" class="input" type="text" name="subject" value={formState.subject || formState.product_slug} placeholder="Contoh: Gulung Ulang Dinamo 75 kW / Overhaul Pompa" />
             </div>
             <div class="field">
               <label for="k-message">Rincian Kebutuhan *</label>

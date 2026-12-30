@@ -39,7 +39,7 @@ const accentColor = safeHexColor(settings.color_accent, themePreset === 'industr
 const currentPath = Astro.url.pathname;
 const hasWa = Boolean(settings.whatsapp_number.replace(/\D/g, ''));
 const waFloatHref = hasWa
-  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi peralatan kandang atau proyek peternakan.`)
+  ? buildWaUrl(settings, `Halo ${settings.brand}, saya ingin konsultasi servis dinamo, pompa, atau mesin industri.`)
   : '/kontak';
 
 const navItems = [

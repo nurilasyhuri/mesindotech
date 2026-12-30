@@ -14,7 +14,7 @@ const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 const result = listPublishedProducts({ page, perPage: 12, query, sort });
 const categories = getCategoriesWithCount(true);
 
-const titleBase = query ? `Pencarian Produk "${query}" — ${settings.brand}` : `Katalog Peralatan Kandang — ${settings.brand}`;
+const titleBase = query ? `Pencarian Layanan "${query}" — ${settings.brand}` : `Katalog Layanan & Suku Cadang — ${settings.brand}`;
 const title = result.page > 1 ? `${titleBase} (Halaman ${result.page})` : titleBase;
 const path = result.page > 1 ? `/produk?page=${result.page}` : '/produk';
 const robots = query ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';
@@ -61,7 +61,7 @@ const jsonLd = {
 
 <PublicLayout
   title={title}
-  description={`Jelajahi ${result.total} peralatan kandang ayam modern, konstruksi closed house, dan suku cadang dari ${settings.brand}.`}
+  description={`Jelajahi ${result.total} layanan servis dinamo industri, overhaul mesin, dan suku cadang dari ${settings.brand}.`}
   path={path}
   robots={robots}
   jsonLd={jsonLd}
@@ -77,8 +77,8 @@ const jsonLd = {
       <div class="section-head">
         <div>
           <div class="eyebrow">Katalog</div>
-          <h1>{query ? `Hasil "${query}"` : 'Katalog Peralatan Kandang'}</h1>
-          <p>Menampilkan {result.total} produk dan sistem peternakan modern.</p>
+          <h1>{query ? `Hasil "${query}"` : 'Katalog Layanan & Suku Cadang'}</h1>
+          <p>Menampilkan {result.total} layanan teknis dan suku cadang industri.</p>
         </div>
       </div>
 
