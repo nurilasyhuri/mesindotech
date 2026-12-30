@@ -1,8 +1,15 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { verifyCsrf } from '../../lib/auth';
-import { execute, queryAll, type ArticleRow, type ProductRow } from '../../lib/db';
-import { formatWibDisplay, isoToWibLocalInput, normalizePublishAtToIso, runDueScheduler } from '../../lib/scheduler';
+import { execute, getSettings, queryAll, saveSettings, type ArticleRow, type ProductRow } from '../../lib/db';
+import {
+  formatWibDisplay,
+  getAutoArticleQueueStatus,
+  isoToWibLocalInput,
+  normalizePublishAtToIso,
+  publishNextAutoArticle,
+  runDueScheduler,
+} from '../../lib/scheduler';
 
 const csrfToken = Astro.locals.csrfToken || '';
 let flashMsg = '';
@@ -17,6 +24,19 @@ if (Astro.request.method === 'POST') {
   if (action === 'run_now') {
     const res = await runDueScheduler();
     flashMsg = `Scheduler dijalankan: ${res.publishedProducts} produk & ${res.publishedArticles} artikel diterbitkan otomatis.`;
+  } else if (action === 'toggle_auto_daily') {
+    const cur = (await getSettings()).auto_daily_article;
+    const next = cur === '1' ? '0' : '1';
+    await saveSettings({ auto_daily_article: next });
+    flashMsg = next === '1' ? 'Publikasi artikel otomatis harian (08:00 WIB) diaktifkan.' : 'Publikasi artikel otomatis harian dinonaktifkan.';
+  } else if (action === 'publish_auto_now') {
+    const res = await publishNextAutoArticle();
+    if (res.published) {
+      flashMsg = `Artikel otomatis diterbitkan: "${res.title}" (sisa antrean: ${res.remaining}).`;
+    } else {
+      flashType = 'err';
+      flashMsg = 'Semua topik artikel otomatis sudah terbit. Tambahkan artikel baru dari Panel Anak Magang atau Admin.';
+    }
   } else if (action === 'schedule') {
     const kind = fd.get('kind') === 'artikel' ? 'articles' : 'products';
     const id = Number.parseInt(String(fd.get('id') || ''), 10);
@@ -74,6 +94,8 @@ const draftArticles = await queryAll<ArticleRow & { publish_at: string }>(
   "SELECT id, title, slug, publish_at FROM articles WHERE status = 'draft' ORDER BY id DESC",
 );
 
+const settings = await getSettings();
+const autoQueue = await getAutoArticleQueueStatus();
 const queue = [
   ...scheduledProducts.map((p) => ({ kind: 'produk' as const, ...p })),
   ...scheduledArticles.map((a) => ({ kind: 'artikel' as const, ...a })),
@@ -92,8 +114,40 @@ const queue = [
   {flashMsg && <div class:list={['alert', flashType === 'ok' ? 'alert-ok' : 'alert-err']}>{flashMsg}</div>}
 
   <div class="alert alert-warn">
-    Zona waktu <strong>WIB (Asia/Jakarta)</strong>. Vercel Cron otomatis berjalan <strong>setiap hari pukul 09:00 WIB</strong> (<code>/api/cron/publish</code>) untuk menerbitkan draft jatuh tempo — dan di halaman ini kamu bisa jadwalkan semua draft artikel anak magang secara berurutan (anti-doorway, tanpa auto-generate massal).
+    Zona waktu <strong>WIB (Asia/Jakarta)</strong>. Vercel Cron otomatis berjalan <strong>setiap hari pukul 08:00 WIB</strong> (<code>/api/cron/publish</code>, sama seperti siklus harian <code>skillvora</code>) untuk menerbitkan draft jatuh tempo atau 1 artikel teknis baru dari antrean otomatis.
   </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Artikel Otomatis Harian (08:00 WIB)</h2>
+      <span class:list={['badge', settings.auto_daily_article === '1' ? 'badge-ok' : 'badge-muted']}>
+        {settings.auto_daily_article === '1' ? 'AKTIF' : 'NONAKTIF'}
+      </span>
+    </div>
+    <p style="margin:0 0 12px;font-size:13.5px;color:var(--muted);">
+      Status antrean topik unik (anti-doorway, bebas city-swap): <strong>{autoQueue.published}</strong> sudah terbit · <strong>{autoQueue.remaining}</strong> tersisa dari <strong>{autoQueue.total}</strong> topik siap tayang (skor SEO/AEO/GEO &ge;90%).
+    </p>
+    <div class="inline-actions" style="flex-wrap:wrap;margin-bottom:12px;">
+      <form method="post">
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="action" value="publish_auto_now" />
+        <button class="btn btn-primary" type="submit" disabled={autoQueue.remaining === 0}>Terbitkan 1 Artikel Otomatis Sekarang</button>
+      </form>
+      <form method="post">
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="action" value="toggle_auto_daily" />
+        <button class="btn" type="submit">{settings.auto_daily_article === '1' ? 'Matikan Harian' : 'Aktifkan Harian'}</button>
+      </form>
+    </div>
+    {autoQueue.nextTopics.length > 0 && (
+      <div style="font-size:13px;">
+        <strong>Antrean berikutnya:</strong>
+        <ol style="margin:6px 0 0;padding-left:20px;line-height:1.6;">
+          {autoQueue.nextTopics.map((t) => <li>{t.title}</li>)}
+        </ol>
+      </div>
+    )}
+  </section>
 
   <section class="panel">
     <div class="panel-head"><h2>Jadwalkan Otomatis Semua Draft Artikel</h2></div>

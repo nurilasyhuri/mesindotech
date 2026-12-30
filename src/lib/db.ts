@@ -40,6 +40,7 @@ export interface SiteSettings {
   enable_mobile_bar: string; // '1' | '0'
   enable_trust_strip: string; // '1' | '0'
   allow_member_register: string; // '1' | '0' (default '1' open, pending admin approval)
+  auto_daily_article: string; // '1' | '0' (default '1' enabled via Vercel Cron 08:00 WIB)
   ga4_id: string; // validated G-XXXX
   meta_pixel_id: string; // validated digits
   about_lead: string;
@@ -79,6 +80,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   enable_mobile_bar: '1',
   enable_trust_strip: '1',
   allow_member_register: '1',
+  auto_daily_article: '1',
   ga4_id: '',
   meta_pixel_id: '',
   about_lead:
