@@ -55,15 +55,26 @@ export async function saveValidatedImageUpload(file: File): Promise<{ ok: true; 
 
   const filename = `${randomUUID()}.${detected.ext}`;
 
-  // Use Vercel Blob when configured (supports both static token and OIDC)
-  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN);
-  if (process.env.BLOB_READ_WRITE_TOKEN || hasBlobOidc) {
-    const blob = await put(`uploads/${filename}`, Buffer.from(bytes), {
-      access: 'public',
-      contentType: detected.mime,
-      addRandomSuffix: false,
-    });
-    return { ok: true, url: blob.url };
+  // Use Vercel Blob when configured (static token, or OIDC via request header/env/file)
+  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+  const hasBlobOidc = Boolean(
+    process.env.BLOB_STORE_ID?.trim() &&
+      (process.env.VERCEL === '1' ||
+        process.env.VERCEL_OIDC_TOKEN?.trim() ||
+        process.env.VERCEL_OIDC_TOKEN_FILE?.trim()),
+  );
+  if (hasBlobToken || hasBlobOidc) {
+    try {
+      const blob = await put(`uploads/${filename}`, Buffer.from(bytes), {
+        access: 'public',
+        contentType: detected.mime,
+        addRandomSuffix: false,
+      });
+      return { ok: true, url: blob.url };
+    } catch (err) {
+      console.error('[uploads] Vercel Blob upload failed:', err instanceof Error ? err.message : err);
+      return { ok: false, error: 'Gagal upload gambar ke Vercel Blob. Silakan coba lagi atau cek log server.' };
+    }
   }
 
   // Fail closed on Vercel if Blob store is missing (never lose uploads to ephemeral /tmp)
