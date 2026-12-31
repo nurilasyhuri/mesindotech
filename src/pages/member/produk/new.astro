@@ -1,8 +1,10 @@
 ---
 import MemberLayout from '../../../layouts/MemberLayout.astro';
+import RichTextEditor from '../../../components/RichTextEditor.astro';
 import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
 import { getSettings, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow } from '../../../lib/db';
+import { sanitizeRichHtml } from '../../../lib/rich-text';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const member = Astro.locals.memberUser!;
@@ -27,7 +29,7 @@ if (Astro.request.method === 'POST') {
   const priceRaw = Number.parseInt(String(fd.get('price_amount') || ''), 10);
   const priceAmount = priceMode === 'fixed' && !Number.isNaN(priceRaw) && priceRaw > 0 ? priceRaw : null;
   const summary = String(fd.get('summary') || '').trim();
-  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const bodyIntro = sanitizeRichHtml(String(fd.get('body_intro') || summary));
   const tagsRaw = String(fd.get('tags') || '');
   let imageUrl = '/images/hero-industrial.webp';
 
@@ -142,7 +144,7 @@ if (Astro.request.method === 'POST') {
       </div>
       <div class="field form-col-full">
         <label for="mp-body">Detail Teknis</label>
-        <textarea id="mp-body" class="textarea" name="body_intro"></textarea>
+        <RichTextEditor id="mp-body" name="body_intro" value="" />
       </div>
     </div>
     <p style="font-size:12.5px;color:var(--muted);margin:14px 0;">Pengajuan baru otomatis berstatus <strong>draft</strong> menunggu persetujuan admin.</p>

@@ -1,4 +1,5 @@
 import { parseJsonArray, type ArticleRow, type FaqItem, type ProductRow, type SiteSettings, type SpecItem } from './db';
+import { stripHtmlToText } from './rich-text';
 
 export interface ScoreCheck {
   pillar: 'SEO' | 'AEO' | 'GEO' | 'Readability' | 'Teknis';
@@ -200,9 +201,10 @@ export function scoreProduct(
   const focusKeyword = deriveFocusKeyword(p.title, p.seo_title);
   const focusTokens = [...extractTokens(focusKeyword)];
 
+  const bodyPlain = stripHtmlToText(p.body_intro || '');
   const fullText = [
     p.summary || '',
-    p.body_intro || '',
+    bodyPlain,
     ...specs.map((s) => `${s.label} ${s.value}`),
     ...checklist,
     ...faq.map((f) => `${f.q} ${f.a}`),
@@ -212,7 +214,7 @@ export function scoreProduct(
 
   const wordCount = countWords(fullText);
   const metaLen = effectiveDesc.length;
-  const avgSent = avgSentenceWords(`${p.summary || ''} ${p.body_intro || ''}`);
+  const avgSent = avgSentenceWords(`${p.summary || ''} ${bodyPlain}`);
 
   const selfItem: CatalogIndexItem = {
     kind: 'produk',
@@ -256,7 +258,7 @@ export function scoreProduct(
     // Readability (100)
     { pillar: 'Readability', label: 'Volume kata memadai (>= 120 kata)', passed: wordCount >= 120, points: wordCount >= 120 ? 35 : wordCount >= 80 ? 22 : 10, maxPoints: 35, hint: `Saat ini ${wordCount} kata; target >= 120 kata.` },
     { pillar: 'Readability', label: 'Kalimat ringkas (rata-rata <= 24 kata)', passed: avgSent <= 24, points: avgSent <= 24 ? 25 : 14, maxPoints: 25, hint: `Rata-rata ${avgSent.toFixed(1)} kata/kalimat; pecah kalimat yang terlalu panjang.` },
-    { pillar: 'Readability', label: 'Paragraf pembuka fokus & rapi', passed: (p.body_intro || '').trim().length >= 100, points: (p.body_intro || '').trim().length >= 100 ? 20 : 10, maxPoints: 20, hint: 'Tulis paragraf teknis utama minimal 2–3 kalimat jelas.' },
+    { pillar: 'Readability', label: 'Paragraf pembuka fokus & rapi', passed: bodyPlain.length >= 100, points: bodyPlain.length >= 100 ? 20 : 10, maxPoints: 20, hint: 'Tulis paragraf teknis utama minimal 2–3 kalimat jelas.' },
     { pillar: 'Readability', label: 'Mudah dipindai (specs/checklist/FAQ)', passed: specs.length + checklist.length + faq.length >= 5, points: specs.length + checklist.length + faq.length >= 5 ? 20 : 10, maxPoints: 20, hint: 'Lengkapi kombinasi specs, checklist, dan FAQ.' },
 
     // Teknis (100)

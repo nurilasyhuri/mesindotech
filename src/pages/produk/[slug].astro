@@ -13,7 +13,8 @@ import {
   type SpecItem,
 } from '../../lib/db';
 import { absUrl, buildProductJsonLd, productWaHref } from '../../lib/seo';
-import { getActiveInternalLinkRules, renderTextWithInternalLinks } from '../../lib/internal-links';
+import { getActiveInternalLinkRules } from '../../lib/internal-links';
+import { renderRichHtmlWithInternalLinks } from '../../lib/rich-text';
 
 const slug = Astro.params.slug || '';
 const product = await getPublishedProductBySlug(slug);
@@ -35,7 +36,7 @@ const canonicalUrl = absUrl(settings, path);
 const jsonLd = buildProductJsonLd(product, related, settings, canonicalUrl);
 const waHref = productWaHref(product, settings);
 const linkRules = await getActiveInternalLinkRules();
-const linkedIntroHtml = renderTextWithInternalLinks(
+const linkedIntroHtml = renderRichHtmlWithInternalLinks(
   product.body_intro || product.summary || `${product.title} tersedia untuk konsultasi dan pengadaan melalui ${settings.brand}.`,
   linkRules,
   path,
@@ -134,7 +135,7 @@ const seoDesc = product.seo_description?.trim() || product.summary || `${product
       <div class="detail-content-grid">
         <article class="content-panel" id="deskripsi">
           <h2>Ringkasan Teknis</h2>
-          <p set:html={linkedIntroHtml} />
+          <div class="rich-content" set:html={linkedIntroHtml} />
 
           {specs.length > 0 && (
             <>

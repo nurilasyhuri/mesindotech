@@ -1,8 +1,10 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RichTextEditor from '../../../components/RichTextEditor.astro';
 import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
 import { getSettings, queryAll, queryOne, slugifyText, syncProductTags, type CategoryRow, type FaqItem, type SpecItem } from '../../../lib/db';
+import { sanitizeRichHtml } from '../../../lib/rich-text';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const settings = await getSettings();
@@ -33,7 +35,7 @@ if (Astro.request.method === 'POST') {
   const imageFit = fd.get('image_fit') === 'contain' ? 'contain' : 'cover';
   const alt = String(fd.get('alt') || title).trim();
   const summary = String(fd.get('summary') || '').trim();
-  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const bodyIntro = sanitizeRichHtml(String(fd.get('body_intro') || summary));
   const internalNote = String(fd.get('internal_note') || '').trim();
   const waMessage = String(fd.get('wa_message') || '').trim();
   const seoTitle = String(fd.get('seo_title') || '').trim();
@@ -221,7 +223,7 @@ if (Astro.request.method === 'POST') {
       </div>
       <div class="field form-col-full">
         <label for="p-body">Paragraf Teknis Utama</label>
-        <textarea id="p-body" class="textarea" name="body_intro"></textarea>
+        <RichTextEditor id="p-body" name="body_intro" value="" />
       </div>
 
       <div class="field form-col-full">

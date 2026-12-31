@@ -1,4 +1,5 @@
 import type { FaqItem, SiteSettings, SpecItem } from './db';
+import { stripHtmlToText } from './rich-text';
 
 function fitSentence(text: string, minLen: number, maxLen: number, fallbackSuffix: string): string {
   let out = text.replace(/\s+/g, ' ').trim();
@@ -62,7 +63,7 @@ export function autoCompleteProductSeo(input: {
   );
 
   let bodyIntro = (input.bodyIntro || '').trim();
-  if (bodyIntro.length < 100) {
+  if (stripHtmlToText(bodyIntro).length < 100) {
     bodyIntro = `${summary} Layanan ini melayani area ${location} dengan satuan ${unit}, minimal order ${minOrder}, serta status ${availability.toLowerCase()}. Sebelum pengerjaan, tim teknis memastikan spesifikasi aktual, kondisi kerja mesin, dan kebutuhan jadwal pabrik agar estimasi tertulis akurat.`;
   }
 

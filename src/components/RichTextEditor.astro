@@ -1,0 +1,315 @@
+---
+import { toEditorHtml } from '../lib/rich-text';
+
+interface Props {
+  id: string;
+  name: string;
+  value?: string;
+  placeholder?: string;
+  minHeight?: number;
+}
+
+const {
+  id,
+  name,
+  value = '',
+  placeholder = 'Tulis atau tempel (paste) deskripsi lengkap di sini. Heading H1/H2/H3, bold, list, dan link otomatis terjaga.',
+  minHeight = 260,
+} = Astro.props;
+
+const initialHtml = toEditorHtml(value);
+---
+
+<div class="rte" data-rte>
+  <div class="rte-toolbar" role="toolbar" aria-label="Format teks">
+    <div class="rte-group">
+      <button type="button" class="rte-btn rte-btn-source" data-rte-action="source" title="Lihat / Edit HTML Source">&lt;/&gt; Source</button>
+    </div>
+
+    <div class="rte-group">
+      <button type="button" class="rte-btn" data-rte-cmd="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" class="rte-btn" data-rte-cmd="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+    </div>
+
+    <div class="rte-group">
+      <button type="button" class="rte-btn" data-rte-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+      <button type="button" class="rte-btn" data-rte-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+      <button type="button" class="rte-btn" data-rte-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+      <button type="button" class="rte-btn" data-rte-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+      <button type="button" class="rte-btn" data-rte-cmd="removeFormat" title="Hapus format teks" aria-label="Hapus format">T<sub>x</sub></button>
+    </div>
+
+    <div class="rte-group">
+      <button type="button" class="rte-btn" data-rte-cmd="insertOrderedList" title="Numbered List" aria-label="Numbered List">1.</button>
+      <button type="button" class="rte-btn" data-rte-cmd="insertUnorderedList" title="Bullet List" aria-label="Bullet List">•≡</button>
+      <button type="button" class="rte-btn" data-rte-block="BLOCKQUOTE" title="Quote / Kutipan" aria-label="Quote">”</button>
+      <button type="button" class="rte-btn" data-rte-cmd="insertHorizontalRule" title="Garis Pemisah" aria-label="Garis Pemisah">—</button>
+    </div>
+
+    <div class="rte-group">
+      <button type="button" class="rte-btn" data-rte-cmd="justifyLeft" title="Rata kiri" aria-label="Rata kiri">⫷</button>
+      <button type="button" class="rte-btn" data-rte-cmd="justifyCenter" title="Rata tengah" aria-label="Rata tengah">≡</button>
+      <button type="button" class="rte-btn" data-rte-cmd="justifyRight" title="Rata kanan" aria-label="Rata kanan">⫸</button>
+      <button type="button" class="rte-btn" data-rte-cmd="justifyFull" title="Rata kiri-kanan" aria-label="Justify">☰</button>
+    </div>
+
+    <div class="rte-group">
+      <button type="button" class="rte-btn" data-rte-action="link" title="Tambah / Edit Link" aria-label="Tambah Link">🔗</button>
+      <button type="button" class="rte-btn" data-rte-cmd="unlink" title="Hapus Link" aria-label="Hapus Link">✂</button>
+    </div>
+
+    <div class="rte-group rte-group-break">
+      <select class="rte-select" data-rte-format aria-label="Format Heading">
+        <option value="P">Normal</option>
+        <option value="H1">Heading 1 (H1)</option>
+        <option value="H2">Heading 2 (H2)</option>
+        <option value="H3">Heading 3 (H3)</option>
+        <option value="H4">Heading 4 (H4)</option>
+        <option value="BLOCKQUOTE">Quote</option>
+      </select>
+    </div>
+  </div>
+
+  <div
+    class="rte-editor"
+    contenteditable="true"
+    data-rte-editor
+    data-placeholder={placeholder}
+    style={`min-height:${minHeight}px;`}
+    set:html={initialHtml}
+  />
+  <textarea
+    id={id}
+    name={name}
+    class="rte-source textarea textarea-mono"
+    data-rte-source
+    style={`min-height:${minHeight}px;display:none;`}
+  >{initialHtml}</textarea>
+  <p class="rte-hint">
+    Tip: Paste langsung dari Word / Google Docs / AI akan menjaga <strong>H1, H2, H3</strong>, paragraf, bold, list, dan link (skrip berbahaya otomatis dibersihkan saat simpan).
+    Klik <code>&lt;/&gt; Source</code> untuk melihat atau edit HTML mentah.
+  </p>
+</div>
+
+<script is:inline>
+  (function () {
+    if (window.__mesindoRteInit) return;
+    window.__mesindoRteInit = true;
+
+    const ALLOWED_TAGS = new Set([
+      'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's',
+      'strike', 'blockquote', 'ul', 'ol', 'li', 'hr', 'a', 'table', 'thead',
+      'tbody', 'tr', 'th', 'td', 'div', 'span',
+    ]);
+    const DROP_TAGS = new Set([
+      'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'noscript', 'template', 'head',
+    ]);
+    const SAFE_ALIGN = new Set(['left', 'center', 'right', 'justify']);
+
+    function safeHref(raw) {
+      const s = String(raw || '').replace(/[\u0000-\u0020\u007f]+/g, '').trim();
+      if (!s) return null;
+      if (s.startsWith('#') || (s.startsWith('/') && !s.startsWith('//'))) return s;
+      try {
+        const u = new URL(s);
+        if (['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol)) return u.toString();
+      } catch {
+        return null;
+      }
+      return null;
+    }
+
+    function cleanHtml(dirty) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = dirty || '';
+
+      function walk(node) {
+        if (node.nodeType === Node.TEXT_NODE) return node.cloneNode(false);
+        if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
+        const tag = node.tagName.toLowerCase();
+        if (DROP_TAGS.has(tag)) return document.createDocumentFragment();
+
+        const frag = document.createDocumentFragment();
+        if (!ALLOWED_TAGS.has(tag)) {
+          for (const child of node.childNodes) frag.appendChild(walk(child));
+          return frag;
+        }
+
+        const outTag = tag === 'strike' ? 's' : tag;
+        const el = document.createElement(outTag);
+
+        if (outTag === 'a') {
+          const href = safeHref(node.getAttribute('href'));
+          if (href) el.setAttribute('href', href);
+          if ((node.getAttribute('target') || '').toLowerCase() === '_blank') {
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
+        }
+
+        const align = (node.style && node.style.textAlign || '').toLowerCase();
+        if (SAFE_ALIGN.has(align)) {
+          el.style.textAlign = align;
+        }
+
+        if (outTag === 'th' || outTag === 'td') {
+          for (const a of ['colspan', 'rowspan']) {
+            const n = parseInt(node.getAttribute(a) || '', 10);
+            if (!Number.isNaN(n) && n >= 1 && n <= 10) el.setAttribute(a, String(n));
+          }
+        }
+
+        for (const child of node.childNodes) el.appendChild(walk(child));
+        return el;
+      }
+
+      const out = document.createElement('div');
+      for (const child of tpl.content.childNodes) out.appendChild(walk(child));
+      return out.innerHTML;
+    }
+
+    function normalizeFormatValue(editor) {
+      const sel = window.getSelection();
+      if (!sel || !sel.anchorNode || !editor.contains(sel.anchorNode)) return 'P';
+      let el = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      while (el && el !== editor) {
+        const tag = el.tagName.toUpperCase();
+        if (['H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'P'].includes(tag)) return tag;
+        el = el.parentElement;
+      }
+      return 'P';
+    }
+
+    function initEditor(root) {
+      if (root.dataset.rteReady === '1') return;
+      root.dataset.rteReady = '1';
+
+      const editor = root.querySelector('[data-rte-editor]');
+      const source = root.querySelector('[data-rte-source]');
+      const formatSel = root.querySelector('[data-rte-format]');
+      const sourceBtn = root.querySelector('[data-rte-action="source"]');
+      if (!editor || !source) return;
+
+      let sourceMode = false;
+
+      const syncToSource = () => {
+        if (sourceMode) return;
+        const html = editor.innerHTML.trim();
+        source.value = html === '<br>' ? '' : html;
+      };
+
+      const syncFromSource = () => {
+        editor.innerHTML = cleanHtml(source.value);
+      };
+
+      const updateFormatDropdown = () => {
+        if (!formatSel || sourceMode) return;
+        formatSel.value = normalizeFormatValue(editor);
+      };
+
+      editor.addEventListener('input', syncToSource);
+      editor.addEventListener('blur', syncToSource);
+      editor.addEventListener('keyup', updateFormatDropdown);
+      editor.addEventListener('mouseup', updateFormatDropdown);
+
+      editor.addEventListener('paste', (e) => {
+        const html = e.clipboardData && e.clipboardData.getData('text/html');
+        if (html) {
+          e.preventDefault();
+          const cleaned = cleanHtml(html);
+          document.execCommand('insertHTML', false, cleaned);
+          syncToSource();
+          updateFormatDropdown();
+        }
+      });
+
+      root.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn || !root.contains(btn)) return;
+
+        const action = btn.getAttribute('data-rte-action');
+        if (action === 'source') {
+          sourceMode = !sourceMode;
+          if (sourceMode) {
+            syncToSource();
+            editor.style.display = 'none';
+            source.style.display = 'block';
+            btn.classList.add('is-active');
+            root.classList.add('is-source');
+            source.focus();
+          } else {
+            syncFromSource();
+            source.style.display = 'none';
+            editor.style.display = 'block';
+            btn.classList.remove('is-active');
+            root.classList.remove('is-source');
+            editor.focus();
+            updateFormatDropdown();
+          }
+          return;
+        }
+
+        if (sourceMode) return;
+        editor.focus();
+
+        if (action === 'link') {
+          const url = window.prompt('Masukkan URL link (https://, http://, atau /produk/...):', 'https://');
+          if (url === null) return;
+          const safe = safeHref(url);
+          if (!safe) {
+            window.alert('URL tidak valid. Gunakan https://, http://, /, mailto:, atau tel:');
+            return;
+          }
+          document.execCommand('createLink', false, safe);
+          syncToSource();
+          return;
+        }
+
+        const block = btn.getAttribute('data-rte-block');
+        if (block) {
+          document.execCommand('formatBlock', false, block);
+          syncToSource();
+          updateFormatDropdown();
+          return;
+        }
+
+        const cmd = btn.getAttribute('data-rte-cmd');
+        if (cmd) {
+          document.execCommand(cmd, false, null);
+          syncToSource();
+          updateFormatDropdown();
+        }
+      });
+
+      if (formatSel) {
+        formatSel.addEventListener('change', () => {
+          if (sourceMode) return;
+          editor.focus();
+          document.execCommand('formatBlock', false, formatSel.value);
+          syncToSource();
+        });
+      }
+
+      const form = root.closest('form');
+      if (form) {
+        form.addEventListener('submit', () => {
+          if (sourceMode) {
+            source.value = cleanHtml(source.value);
+          } else {
+            syncToSource();
+          }
+        });
+      }
+    }
+
+    function initAll() {
+      document.querySelectorAll('[data-rte]').forEach(initEditor);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initAll);
+    } else {
+      initAll();
+    }
+  })();
+</script>

@@ -1,5 +1,6 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RichTextEditor from '../../../components/RichTextEditor.astro';
 import { autoCompleteProductSeo } from '../../../lib/auto-seo';
 import { verifyCsrf } from '../../../lib/auth';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../../../lib/db';
 import { buildCatalogIndex, pillTone, scoreProduct } from '../../../lib/content-score';
 import { decideProductSchema } from '../../../lib/seo';
+import { sanitizeRichHtml } from '../../../lib/rich-text';
 import { saveValidatedImageUpload } from '../../../lib/uploads';
 
 const id = Number.parseInt(Astro.params.id || '', 10);
@@ -56,7 +58,7 @@ if (Astro.request.method === 'POST') {
   const imageFit = fd.get('image_fit') === 'contain' ? 'contain' : 'cover';
   const alt = String(fd.get('alt') || title).trim();
   const summary = String(fd.get('summary') || '').trim();
-  const bodyIntro = String(fd.get('body_intro') || summary).trim();
+  const bodyIntro = sanitizeRichHtml(String(fd.get('body_intro') || summary));
   const internalNote = String(fd.get('internal_note') || '').trim();
   const reviewNote = String(fd.get('review_note') || '').trim();
   const waMessage = String(fd.get('wa_message') || '').trim();
@@ -303,7 +305,7 @@ const seoAudit = scoreProduct(product, settings, buildCatalogIndex(allProductsFo
       </div>
       <div class="field form-col-full">
         <label for="p-body">Paragraf Teknis Utama</label>
-        <textarea id="p-body" class="textarea" name="body_intro">{product.body_intro}</textarea>
+        <RichTextEditor id="p-body" name="body_intro" value={product.body_intro} />
       </div>
 
       <div class="field form-col-full">
