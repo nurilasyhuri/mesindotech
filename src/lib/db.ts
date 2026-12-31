@@ -660,6 +660,27 @@ async function getDriver(): Promise<RawDriver> {
           });
         }
       }
+
+      // One-time buying-keyword title & seo_title update (preserves body_intro, summary, specs, faq, alt, slug, and member-owned items)
+      const PRODUCT_TITLE_KW_VERSION = 'buying-kw-titles-20270101-1';
+      const kwRes = await drv.query("SELECT value FROM settings WHERE key = 'product_title_kw_version'");
+      const curKw = String((kwRes.rows[0] as { value?: unknown })?.value || '');
+      if (curKw !== PRODUCT_TITLE_KW_VERSION) {
+        await drv.withTransaction(async (tx) => {
+          for (const p of PKP_PRODUCTS) {
+            await tx.execute(
+              `UPDATE products
+               SET title = $1, seo_title = $2, updated_at = to_char(CURRENT_DATE, 'YYYY-MM-DD')
+               WHERE slug = $3 AND owner_id IS NULL`,
+              [p.title, p.seo_title, p.slug],
+            );
+          }
+          await tx.execute(
+            "INSERT INTO settings (key, value) VALUES ('product_title_kw_version', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            [PRODUCT_TITLE_KW_VERSION],
+          );
+        });
+      }
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;

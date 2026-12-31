@@ -110,7 +110,7 @@ export const PKP_CATEGORIES: PkpCategorySeed[] = [
 export const PKP_PRODUCTS: PkpProductSeed[] = [
   {
     "slug": "gulung-ulang-stator-dinamo-3-phase-lv",
-    "title": "Gulung Ulang Stator Dinamo 3 Phase (Low Voltage)",
+    "title": "Jasa Gulung Ulang Stator Dinamo 3 Phase (Low Voltage)",
     "category_slug": "servis-dinamo-3-phase",
     "location": "Jabodetabek, Karawang & Cikarang",
     "region_key": "jabodetabek",
@@ -160,12 +160,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "gulung ulang stator",
       "servis dinamo"
     ],
-    "seo_title": "Gulung Ulang Stator Dinamo 3 Phase LV | MESINDOTECH",
+    "seo_title": "Jasa Gulung Ulang Stator Dinamo 3 Phase LV | MESINDOTECH",
     "seo_description": "Jasa gulung ulang stator dinamo 3 phase tegangan rendah dengan isolasi tahan panas, oven varnish, dan pencatatan data asli Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "rekondisi-rotor-sangkar-dinamo-industri",
-    "title": "Rekondisi Rotor Sangkar & Slip Ring Motor",
+    "title": "Jasa Rekondisi Rotor Sangkar & Slip Ring Motor",
     "category_slug": "servis-dinamo-3-phase",
     "location": "Jawa Barat & Jawa Timur",
     "region_key": "jawa",
@@ -215,12 +215,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "slip ring",
       "dinamo 3 phase"
     ],
-    "seo_title": "Rekondisi Rotor Sangkar & Slip Ring Motor | MESINDOTECH",
+    "seo_title": "Jasa Rekondisi Rotor Sangkar & Slip Ring Motor | MESINDOTECH",
     "seo_description": "Layanan rekondisi rotor dinamo industri, pengecekan run-out poros, perbaikan slip ring, dan pemulihan dudukan bearing Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "servis-dinamo-cold-storage-dan-chiller",
-    "title": "Servis Dinamo Compressor, Condenser & Evaporator Cold Storage",
+    "title": "Jasa Servis Dinamo Compressor, Condenser & Evaporator Cold Storage",
     "category_slug": "servis-dinamo-3-phase",
     "location": "Jakarta, Bekasi, Surabaya & Semarang",
     "region_key": "nasional",
@@ -270,12 +270,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "servis dinamo",
       "hvac gedung"
     ],
-    "seo_title": "Servis Dinamo Cold Storage & Chiller Fan | MESINDOTECH",
+    "seo_title": "Jasa Servis Dinamo Cold Storage & Chiller | MESINDOTECH",
     "seo_description": "Perawatan dan perbaikan dinamo evaporator, condenser fan, serta motor cooling tower cold storage tahan kelembapan tinggi Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "servis-dinamo-hvac-ahu-dan-cooling-tower",
-    "title": "Servis Motor AHU, Chilled Water Pump & Cooling Tower Gedung",
+    "title": "Jasa Servis Motor AHU, Chilled Water Pump & Cooling Tower Gedung",
     "category_slug": "servis-dinamo-3-phase",
     "location": "Jabodetabek & Bandung",
     "region_key": "jabodetabek",
@@ -325,12 +325,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "cooling tower",
       "servis dinamo"
     ],
-    "seo_title": "Servis Motor AHU & Cooling Tower HVAC | MESINDOTECH",
+    "seo_title": "Jasa Servis Motor AHU & Cooling Tower HVAC | MESINDOTECH",
     "seo_description": "Layanan servis motor AHU, chilled water pump, dan cooling tower gedung dengan ganti bearing, uji megger, dan cek getaran Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "cuci-kimia-varnish-dan-oven-stator",
-    "title": "Cuci Kimia, Re-Varnish & Pengeringan Oven Stator Motor",
+    "title": "Jasa Cuci Kimia, Re-Varnish & Pengeringan Oven Stator Motor",
     "category_slug": "servis-dinamo-3-phase",
     "location": "Seluruh Kawasan Industri Jawa",
     "region_key": "jawa",
@@ -380,12 +380,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "varnish stator",
       "perawatan preventif"
     ],
-    "seo_title": "Cuci Kimia, Re-Varnish & Oven Stator | MESINDOTECH",
+    "seo_title": "Jasa Cuci Kimia, Re-Varnish & Oven Stator | MESINDOTECH",
     "seo_description": "Layanan cuci kimia aman isolasi, aplikasi ulang varnish, dan pengeringan oven stator untuk memulihkan nilai megger motor Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "perbaikan-pompa-submersible-ipal-dan-stp",
-    "title": "Perbaikan Pompa Submersible IPAL, STP & Dewatering",
+    "title": "Jasa Perbaikan Pompa Submersible IPAL, STP & Dewatering",
     "category_slug": "pompa-blower-industri",
     "location": "Jabodetabek, Surabaya & Semarang",
     "region_key": "nasional",
@@ -435,12 +435,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "ipal stp",
       "mechanical seal"
     ],
-    "seo_title": "Perbaikan Pompa Submersible IPAL & STP | MESINDOTECH",
+    "seo_title": "Jasa Perbaikan Pompa Submersible IPAL & STP | MESINDOTECH",
     "seo_description": "Servis pompa submersible IPAL, STP, dan dewatering meliputi ganti mechanical seal, uji kedap tekanan, bearing, dan gulung ulang Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "overhaul-pompa-sentrifugal-dan-multistage",
-    "title": "Overhaul Pompa Sentrifugal, Transfer & Multistage Booster",
+    "title": "Jasa Overhaul Pompa Sentrifugal, Transfer & Multistage Booster",
     "category_slug": "pompa-blower-industri",
     "location": "Karawang, Cikarang, Tangerang & Gresik",
     "region_key": "jabodetabek",
@@ -490,12 +490,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "overhaul pompa",
       "mechanical seal"
     ],
-    "seo_title": "Overhaul Pompa Sentrifugal & Multistage | MESINDOTECH",
+    "seo_title": "Jasa Overhaul Pompa Sentrifugal & Multistage | MESINDOTECH",
     "seo_description": "Jasa overhaul pompa sentrifugal dan booster multistage: cek impeller, wear ring, ganti mechanical seal, dan alignment poros Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "servis-roots-blower-dan-ring-blower-ipal",
-    "title": "Servis Roots Blower & Regenerative Ring Blower Aerasi",
+    "title": "Jasa Servis Roots Blower & Regenerative Ring Blower Aerasi",
     "category_slug": "pompa-blower-industri",
     "location": "Jabodetabek, Jawa Barat & Jawa Timur",
     "region_key": "jawa",
@@ -545,12 +545,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "ipal stp",
       "blower industri"
     ],
-    "seo_title": "Servis Roots Blower & Ring Blower IPAL | MESINDOTECH",
+    "seo_title": "Jasa Servis Roots Blower & Ring Blower IPAL | MESINDOTECH",
     "seo_description": "Jasa overhaul roots blower dan ring blower aerasi IPAL: penyetelan clearance lobe, timing gear, oil seal, dan bearing Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "perbaikan-exhaust-fan-dan-centrifugal-blower",
-    "title": "Perbaikan Exhaust Fan, Dust Collector & Centrifugal Blower",
+    "title": "Jasa Perbaikan Exhaust Fan, Dust Collector & Centrifugal Blower",
     "category_slug": "pompa-blower-industri",
     "location": "Kawasan Industri Jabodetabek & Jawa",
     "region_key": "nasional",
@@ -600,12 +600,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "balancing dinamis",
       "bearing industri"
     ],
-    "seo_title": "Perbaikan Exhaust Fan & Centrifugal Blower | MESINDOTECH",
+    "seo_title": "Jasa Perbaikan Exhaust & Centrifugal Blower | MESINDOTECH",
     "seo_description": "Servis exhaust fan, dust collector, dan centrifugal blower industri: bersihkan impeller, ganti pillow block, dan balancing Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "servis-pompa-sirkulasi-sawit-dan-industri-pangan",
-    "title": "Servis Pompa Sirkulasi Industri Pangan, Sawit & Boiler",
+    "title": "Jasa Servis Pompa Sirkulasi Industri Pangan, Sawit & Boiler",
     "category_slug": "pompa-blower-industri",
     "location": "Jawa, Sumatera & Kalimantan",
     "region_key": "nasional",
@@ -655,12 +655,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "boiler",
       "sawit pakan"
     ],
-    "seo_title": "Servis Pompa Sirkulasi Industri Pangan & Sawit | MESINDOTECH",
+    "seo_title": "Jasa Perbaikan Pompa Boiler, Pangan & Sawit | MESINDOTECH",
     "seo_description": "Perbaikan pompa sirkulasi fluida panas dan kental untuk industri pangan, boiler, dan sawit dengan cek seal suhu tinggi Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "overhaul-gearbox-helical-dan-worm-industri",
-    "title": "Overhaul Gearbox Helical, Bevel & Worm Industri",
+    "title": "Jasa Overhaul Gearbox Helical, Bevel & Worm Industri",
     "category_slug": "gearbox-transmisi",
     "location": "Jabodetabek, Karawang & Surabaya",
     "region_key": "nasional",
@@ -710,12 +710,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "transmisi industri",
       "conveyor"
     ],
-    "seo_title": "Overhaul Gearbox Helical, Bevel & Worm | MESINDOTECH",
+    "seo_title": "Jasa Overhaul Gearbox Helical, Bevel & Worm | MESINDOTECH",
     "seo_description": "Jasa overhaul gearbox industri konveyor dan mixer: cek keausan roda gigi, ganti bearing dan oil seal, serta setel backlash Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "rekondisi-poros-metal-spray-dan-bubut-dudukan",
-    "title": "Rekondisi Poros Aus (Metal Spray) & Bubut Dudukan Bearing",
+    "title": "Jasa Rekondisi Poros Aus (Metal Spray) & Bubut Dudukan Bearing",
     "category_slug": "gearbox-transmisi",
     "location": "Jakarta, Bekasi & Tangerang",
     "region_key": "jabodetabek",
@@ -765,12 +765,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "rekondisi poros",
       "bubut industri"
     ],
-    "seo_title": "Rekondisi Poros Aus dengan Metal Spray | MESINDOTECH",
+    "seo_title": "Jasa Rekondisi Poros Aus dengan Metal Spray | MESINDOTECH",
     "seo_description": "Layanan pemulihan poros dinamo, pompa, dan gearbox aus menggunakan metal spray serta bubut presisi sesuai ukuran bearing Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "balancing-dinamis-rotor-impeller-dan-fan",
-    "title": "Balancing Dinamis Rotor, Impeller Blower & Pulley",
+    "title": "Jasa Balancing Dinamis Rotor, Impeller Blower & Pulley",
     "category_slug": "gearbox-transmisi",
     "location": "Jabodetabek & Kawasan Industri Jawa",
     "region_key": "nasional",
@@ -820,12 +820,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "getaran mesin",
       "impeller"
     ],
-    "seo_title": "Balancing Dinamis Rotor & Impeller Fan | MESINDOTECH",
+    "seo_title": "Jasa Balancing Dinamis Rotor & Impeller Fan | MESINDOTECH",
     "seo_description": "Jasa dynamic balancing dua bidang untuk rotor motor, impeller blower, pulley, dan roll guna menekan getaran mesin industri Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "laser-alignment-kopling-motor-pompa",
-    "title": "Laser Alignment Kopling Motor, Pompa & Gearbox",
+    "title": "Jasa Laser Alignment Kopling Motor, Pompa & Gearbox",
     "category_slug": "gearbox-transmisi",
     "location": "Jabodetabek, Karawang, Cikarang & Bandung",
     "region_key": "jabodetabek",
@@ -875,12 +875,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "getaran mesin",
       "perawatan preventif"
     ],
-    "seo_title": "Laser Alignment Kopling Motor & Pompa | MESINDOTECH",
+    "seo_title": "Jasa Laser Alignment Pompa, Motor & Gearbox | MESINDOTECH",
     "seo_description": "Jasa penyetelan alignment kopling motor ke pompa, blower, dan gearbox di pabrik lengkap dengan pengecekan soft-foot baseplate Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "bubut-milling-dan-fabrikasi-pasak-poros",
-    "title": "Machining Bubut, Milling Alur Pasak & Sleeve Poros",
+    "title": "Jasa Machining Bubut, Milling Alur Pasak & Sleeve Poros",
     "category_slug": "gearbox-transmisi",
     "location": "Jakarta & Bekasi",
     "region_key": "jabodetabek",
@@ -930,12 +930,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "milling pasak",
       "transmisi industri"
     ],
-    "seo_title": "Machining Bubut & Milling Alur Pasak | MESINDOTECH",
+    "seo_title": "Jasa Machining Bubut & Milling Alur Pasak | MESINDOTECH",
     "seo_description": "Layanan bubut poros, milling keyway alur pasak, sleeve pompa, dan bushing rumah bearing berdasarkan gambar atau contoh fisik Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "diagnosa-motor-listrik-panas-trip-arus-timpang",
-    "title": "Diagnosa Motor Listrik Panas, Sering Trip & Arus Timpang",
+    "title": "Jasa Diagnosa Motor Listrik Panas, Sering Trip & Arus Timpang",
     "category_slug": "drive-panel-troubleshooting",
     "location": "Jabodetabek, Karawang & Bandung",
     "region_key": "jabodetabek",
@@ -985,7 +985,7 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "uji megger",
       "arus timpang"
     ],
-    "seo_title": "Diagnosa Motor Panas, Trip & Arus Timpang | MESINDOTECH",
+    "seo_title": "Jasa Diagnosa Motor Panas, Trip & Arus Timpang | MESINDOTECH",
     "seo_description": "Layanan diagnosa lapangan untuk motor listrik 3 phase overheating, overload sering trip, dan arus tidak seimbang di pabrik Hubungi tim teknis MESINDOTECH."
   },
   {
@@ -1045,7 +1045,7 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
   },
   {
     "slug": "inspeksi-vfd-inverter-dan-soft-starter-motor",
-    "title": "Inspeksi Gangguan VFD Inverter & Soft Starter Panel",
+    "title": "Jasa Inspeksi Gangguan VFD Inverter & Soft Starter Panel",
     "category_slug": "drive-panel-troubleshooting",
     "location": "Jabodetabek & Karawang",
     "region_key": "jabodetabek",
@@ -1095,12 +1095,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "troubleshooting motor",
       "panel kontrol"
     ],
-    "seo_title": "Inspeksi Gangguan VFD Inverter & Soft Starter | MESINDOTECH",
+    "seo_title": "Jasa Inspeksi VFD Inverter & Soft Starter | MESINDOTECH",
     "seo_description": "Diagnosa alarm overcurrent, overvoltage, dan parameter VFD inverter atau soft starter agar cocok dengan beban motor industri Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "paket-audit-preventive-maintenance-motor-pabrik",
-    "title": "Paket Audit & Preventive Maintenance Motor Kritis Pabrik",
+    "title": "Jasa Audit & Preventive Maintenance Motor Kritis Pabrik",
     "category_slug": "drive-panel-troubleshooting",
     "location": "Seluruh Indonesia",
     "region_key": "nasional",
@@ -1150,12 +1150,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "audit motor",
       "uji megger"
     ],
-    "seo_title": "Audit & Preventive Maintenance Motor Pabrik | MESINDOTECH",
+    "seo_title": "Jasa Audit & Preventive Maintenance Motor | MESINDOTECH",
     "seo_description": "Program pemetaan kondisi motor kritis pabrik melalui cek arus, suhu, getaran, dan isolasi untuk menekan risiko downtime Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "kawat-tembaga-enamel-class-h-gulung-ulang",
-    "title": "Kawat Tembaga Enamel Class H untuk Gulung Ulang Dinamo",
+    "title": "Jual Kawat Tembaga Enamel Class H untuk Gulung Ulang Dinamo",
     "category_slug": "komponen-perawatan-motor",
     "location": "Pengiriman Nasional",
     "region_key": "nasional",
@@ -1205,12 +1205,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "gulung ulang stator",
       "komponen dinamo"
     ],
-    "seo_title": "Kawat Tembaga Enamel Class H Dinamo | MESINDOTECH",
+    "seo_title": "Jual Kawat Tembaga Enamel Class H Industri | MESINDOTECH",
     "seo_description": "Penyediaan kawat tembaga enamel untuk kebutuhan gulung ulang stator dan rotor dinamo industri dengan konfirmasi ukuran dan stok Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "bearing-motor-listrik-dan-pillow-block",
-    "title": "Bearing Motor Listrik (Ball/Roller) & Pillow Block Unit",
+    "title": "Jual Bearing Motor Listrik (Ball/Roller) & Pillow Block Unit",
     "category_slug": "komponen-perawatan-motor",
     "location": "Pengiriman Nasional",
     "region_key": "nasional",
@@ -1260,12 +1260,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "komponen dinamo",
       "servis dinamo"
     ],
-    "seo_title": "Bearing Motor Listrik & Pillow Block | MESINDOTECH",
+    "seo_title": "Jual Bearing Motor Listrik & Pillow Block | MESINDOTECH",
     "seo_description": "Kebutuhan bearing bola, roller, dan pillow block untuk penggantian servis dinamo, pompa, blower, dan gearbox industri Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "kertas-isolasi-stator-dan-slot-wedge-motor",
-    "title": "Kertas Isolasi Stator (Slot Liner) & Slot Wedge Motor",
+    "title": "Jual Kertas Isolasi Stator (Slot Liner) & Slot Wedge Motor",
     "category_slug": "komponen-perawatan-motor",
     "location": "Pengiriman Nasional",
     "region_key": "nasional",
@@ -1315,12 +1315,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "kertas isolasi",
       "komponen dinamo"
     ],
-    "seo_title": "Kertas Isolasi Stator & Slot Wedge | MESINDOTECH",
+    "seo_title": "Jual Kertas Isolasi Stator & Slot Wedge Motor | MESINDOTECH",
     "seo_description": "Penyediaan kertas isolasi alur stator dan slot wedge tahan panas untuk pengamanan lilitan saat gulung ulang dinamo Hubungi tim teknis MESINDOTECH untuk."
   },
   {
     "slug": "oil-seal-dan-v-ring-pelindung-debu-motor",
-    "title": "Oil Seal & V-Ring Pelindung Debu/Air Poros Motor",
+    "title": "Jual Oil Seal & V-Ring Pelindung Debu/Air Poros Motor",
     "category_slug": "komponen-perawatan-motor",
     "location": "Pengiriman Nasional",
     "region_key": "nasional",
@@ -1370,12 +1370,12 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "oil seal",
       "komponen dinamo"
     ],
-    "seo_title": "Oil Seal & V-Ring Poros Motor Industri | MESINDOTECH",
+    "seo_title": "Jual Oil Seal & V-Ring Poros Motor Industri | MESINDOTECH",
     "seo_description": "Kebutuhan oil seal dan V-ring pelindung debu/air untuk poros dinamo, gearbox, serta pompa industri berdasarkan ukuran presisi Hubungi tim teknis MESINDOTECH."
   },
   {
     "slug": "kipas-pendingin-dan-terminal-block-motor",
-    "title": "Kipas Pendingin (Cooling Fan) & Terminal Block Dinamo",
+    "title": "Jual Kipas Pendingin (Cooling Fan) & Terminal Block Dinamo",
     "category_slug": "komponen-perawatan-motor",
     "location": "Pengiriman Nasional",
     "region_key": "nasional",
@@ -1425,7 +1425,7 @@ export const PKP_PRODUCTS: PkpProductSeed[] = [
       "terminal block",
       "komponen dinamo"
     ],
-    "seo_title": "Kipas Pendingin & Terminal Block Dinamo | MESINDOTECH",
+    "seo_title": "Jual Kipas Pendingin & Terminal Block Dinamo | MESINDOTECH",
     "seo_description": "Penyediaan kipas pendingin eksternal (cooling fan) dan terminal block pengganti untuk motor listrik 3 phase industri Hubungi tim teknis MESINDOTECH untuk."
   }
 ];
